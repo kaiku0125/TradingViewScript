@@ -1573,6 +1573,7 @@ if barstate.isfirst
         array.push(rdArray, newData(2026, 11, 2, -130338)) //-4.05%
         array.push(rdArray, newData(2026, 11, 9, -213147)) //-6.62%
         array.push(rdArray, newData(2026, 11, 16, -495376)) //-14.82%
+        array.push(rdArray, newData(2026, 11, 23, -639775)) //-19.14%
 
 // 選擇要繪製的值（平滑化或原始值）
 plotValue = INPUT_SMOOTHING_ENABLED and not na(smoothedVariation) ? smoothedVariation : (not na(interpolatedVariation) ? interpolatedVariation : recordAssetsVariation)
