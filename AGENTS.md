@@ -11,27 +11,36 @@ Before starting development work, pick a route from `docs/routing.md`. In short:
 Stop and ask the user before these three actions only:
 
 1. `git push`, on any branch.
-2. Merging into `develop`.
+2. Merging into `develop` or into `update/routine`.
 3. Running the real sync (`weekly_holdings_pnl_sync.py` or `/sync`) for development or testing. It sends a Telegram message, creates a Notion page and writes today's pnl record. A `/sync` the user typed and the scheduled run are not gated.
 
-Everything else proceeds without asking, including commits on a `feat/` branch, merging a verified `feat/` branch into `update/routine`, running tests and running `check_pnl_rebalance.py`. `/更新持倉` and `/更新損益` keep asking for the commit preference as their workflows describe.
+Everything else proceeds without asking, including commits on a `feat/` branch, running tests and running `check_pnl_rebalance.py`. `/更新持倉` and `/更新損益` keep asking for the commit preference as their workflows describe.
 
 ## Branches and Worktrees
-The main clone stays on `update/routine`. The weekly sync is a Codex automation (`weekly-holdings-and-pnl-sync`, Mondays 09:00) that runs there, switches the clone to `update/routine` when it is clean and aborts when it is dirty. Use the main clone only to run sync workflows, start sessions and merge verified work. `update/routine` is the version running in TradingView plus the latest data; `develop` is the remote main branch. The reasons are in `docs/adr/0002-main-clone-belongs-to-sync.md`.
+Two long-lived branches, each with its own directory. The reasons are in `docs/adr/0002-main-clone-belongs-to-sync.md`.
 
-Do development in a worktree, on a `feat/<description>` branch cut from `update/routine`. Run these from the main clone:
+- `update/routine` holds only the data commits made by the sync workflows. The main clone stays on it. The weekly sync is a Codex automation (`weekly-holdings-and-pnl-sync`, Mondays 09:00) that runs there, switches the clone to `update/routine` when it is clean and aborts when it is dirty. Use the main clone only to run sync workflows, and do not leave uncommitted changes in it.
+- `develop` holds the code, the docs and this development workflow. It is checked out in the permanent worktree `.worktrees/develop`. Start development sessions there: the main clone's branch does not carry the routing docs, the hook or the permission rules until a release.
+
+Do feature work in its own worktree, on a `feat/<description>` branch cut from `develop`. Run these from the main clone:
 
 ```sh
-git worktree add .worktrees/<description> -b feat/<description> update/routine   # start
-git merge feat/<description>                                                     # after verification
+git worktree add .worktrees/<description> -b feat/<description> develop          # start
+git -C .worktrees/develop merge feat/<description>                               # after verification; gated
 git worktree remove .worktrees/<description> && git branch -d feat/<description>
 ```
 
-- Do not merge `update/routine` into a `feat/` branch just to refresh its data. A weekly sync only changes the data blocks, so the branch still merges back cleanly; stale holdings in the worktree copy only matter if the user wants to verify against current figures.
+How the two branches meet:
+
+- Data, `update/routine` into `develop`: only when newer data is wanted. Data on `develop` and on `feat/` branches may be stale; that does not block development or verification, so do not merge just to refresh it. A weekly sync only changes the data blocks, so this merge is clean.
+- Release, `develop` into `update/routine`: when something the real sync must run or update is ready, such as a change to the sync scripts, to the sync workflow sections of this file, or a finished feature the weekly sync feeds. Until then the real sync keeps running the versions on `update/routine`.
+
+Other rules:
+
+- `.worktrees/` is ignored through `.gitignore` on `develop` and through `.git/info/exclude` locally, so it does not show up on `update/routine`.
 - A new worktree has no `.env.local` and no `generated/`. Copy them from the main clone when the work needs them.
 - When a file must be pasted into TradingView, report its full path. For work done in a worktree that is the copy inside the worktree.
-- A change that is finished in one commit and committed right away may be made directly in the main clone.
-- Do not leave uncommitted changes in the main clone; they make the next weekly sync abort.
+- A change that is finished in one commit and committed right away may be made directly in `.worktrees/develop`.
 
 ## PNLRebalance Dashboard
 `PNLRebalance` is a Pine v6 script whose only display is the dashboard, with `資產總覽` and `精簡監控` modes. The full specification of its layout, colours, columns, tooltips, privacy masking and background chart is in `docs/dashboard-spec.md`. Read it before changing the dashboard, and update it in the same commit as the change.

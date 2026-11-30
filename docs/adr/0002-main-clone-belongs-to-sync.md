@@ -1,26 +1,31 @@
-# 0002 主目錄留給同步，開發在 worktree
+# 0002 主目錄留給同步，開發在 develop 的 worktree
 
 日期：2026-11-30
 
 ## 背景
 
-每週同步是 Codex 的排程（`weekly-holdings-and-pnl-sync`，每週一 09:00），在主目錄執行 `weekly_holdings_pnl_sync.py`。這支腳本固定在 `update/routine` 上工作：執行時不在這個分支，工作目錄乾淨就自動切過去，有未 commit 的改動就中止，跑完不會切回原本的分支。
+每週同步是 Codex 的排程（`weekly-holdings-and-pnl-sync`，每週一 09:00），在主目錄執行 `weekly_holdings_pnl_sync.py`。這支腳本固定在 `update/routine` 上工作：執行時不在這個分支，工作目錄乾淨就自動切過去，有未 commit 的改動就中止，跑完不會切回原本的分支。所以在主目錄切到別的分支開發，會和週一的同步互撞。
 
-所以在主目錄切到功能分支開發，會和週一的同步互撞：改到一半時那一週的同步失敗，工作目錄乾淨時分支被切走。
+使用者希望 `update/routine` 只放例行的資料更新，不混進功能和流程的 commit。
 
 ## 決定
 
-主目錄固定停在 `update/routine`，只用來跑同步、啟動 session、合併驗證過的功能。功能開發在 `.worktrees/<描述>` 的 worktree 裡，用從 `update/routine` 開的 `feat/<描述>` 分支。一個 commit 就做完、當下就 commit 的小改動可以直接在主目錄做。
+- `update/routine` 只收同步產生的資料 commit。主目錄固定停在這個分支，只用來跑同步。
+- `develop` 是程式、文件和開發流程的家，簽出在常駐的 `.worktrees/develop`，開發用的 session 從那裡啟動。功能在 `.worktrees/<描述>` 用從 `develop` 開的 `feat/<描述>` 分支做，併回 `develop`。
+- 資料從 `update/routine` 併進 `develop`，只在需要新數據時做。開發期間數據舊沒有關係。
+- `develop` 併進 `update/routine` 是一次上線，只在真實的同步需要跑到或更新到新東西時做：同步腳本或同步流程的說明改了，或是每週同步要一起更新的功能做好了。要先問使用者。
 
-`update/routine` 因此是「TradingView 上正在跑的版本加最新資料」，`develop` 是遠端的主要分支，由使用者決定何時把 `update/routine` 合併進去。
+第一次上線預計在網頁版儀表板完成時：屆時開發流程、網頁版和同步的修改一起進 `update/routine`，之後每週同步同時更新網頁版和 `PNLRebalance`。
 
 ## 沒選的做法
 
-- 只靠規則（收工前 commit、開工先確認分支）。不用新的機制，但還是可能撞，也不能同時進行兩件開發工作。
-- 把同步搬到獨立的 worktree。同樣能隔開，但要改 Codex 的排程設定，還要搬 `.env.local`、`generated/` 和同步狀態檔，搬錯會讓每週同步失敗。開發去 worktree 則完全不用動同步。
+- 功能直接併進 `update/routine`，把它當成「TradingView 上正在跑的完整版本」。好處是只要顧主目錄一個地方，每週同步完那份 `PNLRebalance` 就是最新程式加最新資料，可以直接貼回 TradingView。缺點是分支歷史混著功能和資料，`develop` 變成偶爾跟上的副本。接下來的重心是網頁版，不常改 `PNLRebalance`，這個好處用不太到。
+- 把同步搬到獨立的 worktree、主目錄改停在 `develop`。分工最直覺，但要改 Codex 的排程設定，還要搬 `.env.local`、`generated/` 和同步狀態檔，搬錯會讓每週同步失敗。
+- 只靠規則（收工前 commit、開工先確認分支）。還是可能撞，也不能同時進行兩件開發工作。
 
 ## 代價
 
+- 主目錄的分支在上線前沒有新的 `AGENTS.md`、hook 和權限規則，從主目錄開的 session 讀到的是舊規則，所以開發一律從 `.worktrees/develop` 啟動。
+- 改了同步腳本卻沒有上線，真實的同步跑的還是舊版。
 - 新的 worktree 裡沒有 `.env.local` 和 `generated/`，需要時從主目錄複製。
-- 要貼回 TradingView 的檔案在 worktree 裡，容易誤拿主目錄的舊版，所以 agent 回報時要給完整路徑。
-- 開發期間 `update/routine` 會因為同步往前走，worktree 裡的持倉和損益紀錄會變舊。這只是數據沒更新，不必為此把 `update/routine` 合併進功能分支；合併回去時同步只改資料區塊，不會衝突。
+- 要貼回 TradingView 的檔案在 worktree 裡，容易誤拿主目錄的版本，所以 agent 回報時要給完整路徑。`develop` 上的 `PNLRebalance` 資料可能較舊，要貼最新數字時先把 `update/routine` 併進 `develop`。
