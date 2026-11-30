@@ -36,4 +36,4 @@ Pine 腳本在本機不能編譯，所以完成條件分兩段，兩段都過才
 
 ## 把關、分支、worktree
 
-哪些動作要先問使用者、在哪裡改檔，見 `AGENTS.md` 的 Gates 和 Branches and Worktrees。開發用的 session 從 `.worktrees/develop` 啟動，不從主目錄啟動；主目錄停在 `update/routine`，只跑同步。
+哪些動作要先問使用者、在哪裡改檔，見 `AGENTS.md` 的 Gates 和 Branches and Worktrees。開發用的 session 從功能的 worktree 啟動，不從主目錄啟動；主目錄停在 `update/routine`，跑同步和做合併。
