@@ -1,3 +1,4 @@
 generated/
 .pycache/
 .env.local
+.worktrees/
