@@ -1,11 +1,7 @@
 //@version=6
-// Dashboard preview copied from PNLRebalance on 2026-09-28.
-// This file is not updated by holdings/update_holdings_pine.py or /sync.
-// Refresh its generated data from PNLRebalance before treating values as current.
 
 // 1. Import library
 import kaiku0125/Debug/1 as debug
-import kaiku0125/Colour/8 as colour
 import kaiku0125/FormatSDK/1 as fm
 import kaiku0125/PNLRebalanceLib/5 as lib
 var bool DEBUG = false
@@ -13,8 +9,8 @@ var bool DEBUG = false
 // #                   |   Indicator  |
 // # ========================================================================= #
 indicator(
- title                = "PNLRebalance Dashboard Preview",
- shorttitle           = "損益再平衡預覽",
+ title                = "PNLRebalance",
+ shorttitle           = "損益再平衡",
  overlay              =  true,
 //  max_bars_back        =  100,
 //  format               =  ,
@@ -37,9 +33,11 @@ indicator(
 // ============================================================================
 var float CASH_RATIO = 20
 var float SPECULATION_RATIO = 80
-var float CRYPTO_RATIO = 95
+var float CRYPTO_RATIO = 90
 var float TW_STOCKS_RATIO = 5
+var float US_STOCKS_RATIO = 5
 var float _0050_RATIO = 100
+var float MSTR_RATIO = 100
 
 // 加密貨幣配比
 var float BTC_CRYPTO_RATIO = 50
@@ -52,26 +50,26 @@ var float CRO_CRYPTO_RATIO = 10
 // 銀行現金設定
 // ============================================================================
 // === AUTO-GENERATED CASH LIABILITY START ===
-// updated_at: 2026-09-28T05:39:44.783Z
-var float BANK1_AVAL = 119819.0  // LineBank (TWD)
+// updated_at: 2026-11-16T01:18:34.676Z
+var float BANK1_AVAL = 114639.0  // LineBank (TWD)
 var float BANK2_AVAL = 0.0  // Bankee (TWD)
-var float BANK3_AVAL = 39248.0  // 台新 (TWD)
-var float BANK4_AVAL = 227.0  // 樂天 (TWD)
+var float BANK3_AVAL = 112801.0  // 台新 (TWD)
+var float BANK4_AVAL = 5448.0  // 樂天 (TWD)
 var float BITO_AVAL = 0.0  // 幣託 (USD)
-var float VISA_AVAL = 25500.0  // Visa (USD) 出金
-var float DEBT = -894217.0  // 負債(TWD)
+var float VISA_AVAL = 27000.0  // Visa (USD) 出金
+var float DEBT = -866366.0  // 負債(TWD)
 // === AUTO-GENERATED CASH LIABILITY END ===
 
 // ============================================================================
 // 交易所設定
 // ============================================================================
 // === AUTO-GENERATED USD START ===
-// updated_at: 2026-09-28T05:39:44.783Z
+// updated_at: 2026-11-16T01:18:34.676Z
 var float BYBIT_EXCHANGE_USD = 0.0
-var float BINANCE_EXCHANGE_USD = 3226.0
+var float BINANCE_EXCHANGE_USD = 0.0
 var float CRYPTO_DOT_COM_EXCHANGE_USD = 0.0
 var float OKX_EXCHANGE_USD = 0.0
-var float PIONEX_EXCHANGE_USD = 5732.0
+var float PIONEX_EXCHANGE_USD = 0.0
 var float KRAKEN_EXCHANGE_USD = 0.0
 var float EXCHANGE_USD =
       BYBIT_EXCHANGE_USD +
@@ -96,14 +94,50 @@ var float _0050_POSITION_SOLD = 3400
 var float _0050_INCOME = 344242
 
 // ============================================================================
+// 美股資產設定
+// ============================================================================
+// === AUTO-GENERATED US STOCK START ===
+// updated_at: 2026-11-16T01:18:34.676Z
+var string[] usSymbols = array.from("MSTR")
+var float[] usBuyQtys = array.from(34.92)
+var float[] usBuyCosts = array.from(3773.0)
+var float[] usSellQtys = array.from(0.0)
+var float[] usSellIncomes = array.from(0.0)
+// === AUTO-GENERATED US STOCK END ===
+
+var string MSTR_TICKER = "MSTR"
+
+// 美股列可有可無：沒有 MSTR 時數量與成本為 0；出現 MSTR 以外的代號就報錯，避免持倉被靜默忽略。
+for usSymbol in usSymbols
+    if usSymbol != MSTR_TICKER
+        runtime.error(message = "usSymbols 只支援 MSTR，發現：" + usSymbol)
+if array.size(usSymbols) > 1
+    runtime.error(message = "usSymbols 中 MSTR 重複：" + str.tostring(usSymbols))
+
+usStockValue(array<float> values, int index) =>
+    float result = 0.0
+    if index >= 0
+        result := array.get(values, index)
+    result
+
+usHeldCost(float cost, float sold, float bought) =>
+    bought == 0 ? 0 : math.ceil(cost * (1 - (sold / bought)))
+
+var int IDX_MSTR = array.indexof(usSymbols, MSTR_TICKER)
+var float MSTR_POSITION_BOUGHT = usStockValue(usBuyQtys, IDX_MSTR)  // MSTR (股)
+var float MSTR_COST = usStockValue(usBuyCosts, IDX_MSTR)            // MSTR 總投入 (USD)
+var float MSTR_POSITION_SOLD = usStockValue(usSellQtys, IDX_MSTR)
+var float MSTR_INCOME = usStockValue(usSellIncomes, IDX_MSTR)
+
+// ============================================================================
 // 加密貨幣資產設定
 // ============================================================================
 
 // === AUTO-GENERATED START ===
-// updated_at: 2026-09-28T05:39:44.783Z
+// updated_at: 2026-11-16T01:18:34.676Z
 var string[] symbols = array.from("BTC", "ETH", "ADA", "BNB", "CRO")
-var float[] buyQtys = array.from(0.7025, 12.55, 39575.0, 16.54, 122800.0)
-var float[] buyCosts = array.from(37145.0, 21486.0, 11883.0, 7872.0, 14439.0)
+var float[] buyQtys = array.from(0.7487, 12.55, 39575.0, 16.54, 122800.0)
+var float[] buyCosts = array.from(40849.0, 21486.0, 11883.0, 7872.0, 14439.0)
 var float[] sellQtys = array.from(0.3263, 5.55, 5299.0, 6.667, 20178.0)
 var float[] sellIncomes = array.from(9755.0, 17084.0, 6428.0, 6878.0, 5959.89)
 // === AUTO-GENERATED END ===
@@ -114,6 +148,13 @@ var int IDX_ETH = 1
 var int IDX_ADA = 2
 var int IDX_BNB = 3
 var int IDX_CRO = 4
+
+// 產生區塊照試算表列序輸出，列序一變，數量與成本就會靜默套到別的幣上，所以每根 K 棒核對一次。
+// Pine 的 or 不短路，長度檢查要獨立一段，否則陣列太短時會先撞到索引錯誤。
+if array.size(symbols) != 5
+    runtime.error(message = "symbols 數量不是 5，預期 BTC, ETH, ADA, BNB, CRO：" + str.tostring(symbols))
+if array.get(symbols, IDX_BTC) != "BTC" or array.get(symbols, IDX_ETH) != "ETH" or array.get(symbols, IDX_ADA) != "ADA" or array.get(symbols, IDX_BNB) != "BNB" or array.get(symbols, IDX_CRO) != "CRO"
+    runtime.error(message = "symbols 順序與 IDX_* 不符，預期 BTC, ETH, ADA, BNB, CRO：" + str.tostring(symbols))
 
 // BTC
 var float PIONEX_BTC_POSITION = 0          // 網格 + 幣幣天地
@@ -157,7 +198,7 @@ var float BNB_INCOME = array.get(sellIncomes, IDX_BNB)
 // 總成本設定
 // ============================================================================
 var float ALL_STOCKS_COST = _0050_COST  // 台股成本
-var float ALL_CRYPTO_COST = 3100000      // 幣圈成本
+var float ALL_CRYPTO_COST = 3100000      // 投機總本金（幣圈 + 美股）
 
 // ============================================================================
 // 字串常數 - 貨幣單位
@@ -176,18 +217,10 @@ var string BOTTOM_CENTER = "中間靠下"
 var string MIDDLE_CENTER = "正中央"
 
 // ============================================================================
-// 字串常數 - 顯示選項（資產資訊顯示模式）
-// ============================================================================
-var string INFO_ALL_ASSETS = "資產 + 現金"
-var string INFO_UNSTEADY_ASSETS = "資產"
-var string INFO_PNL_ASSETS = "總資產 PNL"
-
-// ============================================================================
 // 字串常數 - 輸入欄位標題
 // ============================================================================
 var string POSITION_TITLE = "量體"
 var string STOCK_COST_TITLE = "股 ➔ 成本"
-var string CRYPTO_COST_TITLE = "顆 ➔ 成本"
 
 // ============================================================================
 // 字串常數 - 輸入群組名稱
@@ -204,13 +237,12 @@ var string GROUP_VERSION = "💬 關於   ©️"
 // 字串常數 - Inline IDs（用於輸入欄位對齊）
 // ============================================================================
 var string INLINE_0050 = "03"
+var string INLINE_MSTR = "04"
 var string INLINE_BTC = "06"
 var string INLINE_ETH = "07"
 var string INLINE_CRO = "08"
 var string INLINE_ADA = "10"
 var string INLINE_BNB = "15"
-var string INLINE_ILV = "20"
-var string INLINE_OTHER = "22"
 
 // ============================================================================
 // 字串常數 - 版本資訊
@@ -222,6 +254,9 @@ var string RELEASE_NOTE = VERSION_NAME + " Release note :" + "\n" + "[1] First r
 //Calculate default value
 var float INPUT_0050_POSITION = _0050_POSITION_BOUGHT - _0050_POSITION_SOLD
 var float INPUT_0050_COST = math.ceil(_0050_COST * (1 - (_0050_POSITION_SOLD / _0050_POSITION_BOUGHT)))
+
+var float INPUT_MSTR_POSITION = MSTR_POSITION_BOUGHT - MSTR_POSITION_SOLD
+var float INPUT_MSTR_COST = usHeldCost(MSTR_COST, MSTR_POSITION_SOLD, MSTR_POSITION_BOUGHT)
 
 var float INPUT_BTC_POSITION = BTC_POSITION_BOUGHT - BTC_POSITION_SOLD
 var float INPUT_BTC_COST = math.ceil(BTC_COST * (1 - (BTC_POSITION_SOLD / BTC_POSITION_BOUGHT)))
@@ -249,6 +284,7 @@ INPUT_DETAIL_FONT_OFFSET = input.int(defval = 1, title = "明細字級調整", m
 INPUT_DISPLAY_TITLE = input.bool(defval = true, title = "明細欄名", inline = "00", group = GROUP_SETTING)
 INPUT_DISPLAY_CASH = input.bool(defval = true, title = "現金", inline = "00", group = GROUP_SETTING)
 INPUT_DISPLAY_TWSTOCK = input.bool(defval = true, title = "台股", inline = "00", group = GROUP_SETTING)
+INPUT_DISPLAY_USSTOCK = input.bool(defval = true, title = "美股", inline = "00", group = GROUP_SETTING)
 INPUT_DISPLAY_CRYPTO = input.bool(defval = true, title = "幣圈", inline = "00", group = GROUP_SETTING)
 INPUT_DISPLAY_ASSETS_CHART = input.bool(defval = true, title = "資產走勢線圖", group = GROUP_SETTING)
 INPUT_SMOOTHING_ENABLED = input.bool(defval = true, title = "平滑化", group = GROUP_SETTING)
@@ -258,8 +294,6 @@ INPUT_CHART_LABELS = input.bool(defval = true, title = "顯示走勢圖標籤（
 INPUT_DISPLAY_CURRENCY = input.string(defval = TWD, title = "貨幣顯示", options = [TWD, USD], group = GROUP_SETTING)
 INPUT_DISPLAY_SIZE = input.string(defval = SIZE_LARGE, title = "表格大小", options = [SIZE_TINY, SIZE_SMALL, SIZE_NORMAL, SIZE_LARGE], group = GROUP_SETTING)
 INPUT_DISPLAY_POSITION = input.string(defval = MIDDLE_CENTER, title = "表格位置", options = [MIDDLE_CENTER, BOTTOM_CENTER], group = GROUP_SETTING)
-// Dashboard cards have fixed meanings; the old header selector is no longer exposed.
-INPUT_DISPLAY_INFO = INFO_ALL_ASSETS
 
 // ============================================================================
 // 輸入參數 - 配比設定
@@ -268,8 +302,9 @@ INPUT_SPECULATION_RATIO = input.float(defval = SPECULATION_RATIO, title = "資�
 INPUT_CASH_RATIO = input.float(defval = CASH_RATIO, title = "現金(%)", inline = "01", group = GROUP_RATIO)
 INPUT_CRYPTO_RATIO = input.float(defval = CRYPTO_RATIO, title = "幣圈(%)", inline = "02", group = GROUP_ASSETS_RATIO)
 INPUT_TW_STOCKS_RATIO = input.float(defval = TW_STOCKS_RATIO, title = "台股(%)", inline = "02", group = GROUP_ASSETS_RATIO)
-INPUT_CRYPTO_JUDGE_RATIO = input.float(defval = 15, title = "幣圈提示門檻(%)", minval = 0, maxval = 100, step = 1, inline = "03", tooltip = "個別資產的相對偏離 abs((當前 − 目標) / 當前) 達到此比例時，再平衡與偏離欄改為琥珀色。", group = GROUP_ASSETS_RATIO)
-INPUT_STOCK_JUDGE_RATIO = input.float(defval = 30, title = "台股提示門檻(%)", minval = 0, maxval = 100, step = 1, inline = "03", group = GROUP_ASSETS_RATIO)
+INPUT_US_STOCKS_RATIO = input.float(defval = US_STOCKS_RATIO, title = "美股(%)", inline = "02", group = GROUP_ASSETS_RATIO)
+INPUT_CRYPTO_JUDGE_RATIO = input.float(defval = 15, title = "幣圈提示門檻(%)", minval = 0, maxval = 100, step = 1, inline = "03", tooltip = "個別資產的相對偏離 abs((當前 − 目標) / 當前) 達到此比例時，再平衡欄改為琥珀色，偏離欄琥珀底色達最深。", group = GROUP_ASSETS_RATIO)
+INPUT_STOCK_JUDGE_RATIO = input.float(defval = 30, title = "股票提示門檻(%)", minval = 0, maxval = 100, step = 1, inline = "03", group = GROUP_ASSETS_RATIO)
 
 // ============================================================================
 // 輸入參數 - 現金設定
@@ -294,41 +329,31 @@ IS_0050_DISPLAY = input.bool(defval = true, title = "0050", inline = INLINE_0050
 MY_0050_POSITION = input.float(defval = INPUT_0050_POSITION, title = POSITION_TITLE, inline = INLINE_0050, group = GROUP_ASSETS)
 MY_0050_COST = input.float(defval = INPUT_0050_COST, title = STOCK_COST_TITLE, inline = INLINE_0050, group = GROUP_ASSETS)
 
+// 美股
+IS_MSTR_DISPLAY = input.bool(defval = true, title = "MSTR", inline = INLINE_MSTR, group = GROUP_ASSETS)
+MY_MSTR_POSITION = INPUT_MSTR_POSITION
+MY_MSTR_COST = INPUT_MSTR_COST
+
 // 加密貨幣 - 主要
 IS_BTC_DISPLAY = input.bool(defval = true, title = "BTC", inline = INLINE_BTC, group = GROUP_ASSETS)
-// MY_BTC_POSITION = input.float(defval = INPUT_BTC_POSITION, title = POSITION_TITLE, inline = INLINE_BTC, group = GROUP_ASSETS)
-// MY_BTC_COST = input.float(defval = INPUT_BTC_COST, title = CRYPTO_COST_TITLE, inline = INLINE_BTC, group = GROUP_ASSETS)
 MY_BTC_POSITION = INPUT_BTC_POSITION
 MY_BTC_COST = INPUT_BTC_COST
 
 IS_ETH_DISPLAY = input.bool(defval = true, title = "ETH", inline = INLINE_ETH, group = GROUP_ASSETS)
-// MY_ETH_POSITION = input.float(defval = INPUT_ETH_POSITION, title = POSITION_TITLE, inline = INLINE_ETH, group = GROUP_ASSETS)
-// MY_ETH_COST = input.float(defval = INPUT_ETH_COST, title = CRYPTO_COST_TITLE, inline = INLINE_ETH, group = GROUP_ASSETS)
 MY_ETH_POSITION = INPUT_ETH_POSITION
 MY_ETH_COST = INPUT_ETH_COST
 
 IS_ADA_DISPLAY = input.bool(defval = true, title = "ADA", inline = INLINE_ADA, group = GROUP_ASSETS)
-// MY_ADA_POSITION = input.float(defval = INPUT_ADA_POSITION, title = POSITION_TITLE, inline = INLINE_ADA, group = GROUP_ASSETS)
-// MY_ADA_COST = input.float(defval = ADA_COST, title = CRYPTO_COST_TITLE, inline = INLINE_ADA, group = GROUP_ASSETS)
 MY_ADA_POSITION = INPUT_ADA_POSITION
 MY_ADA_COST = INPUT_ADA_COST
 
 IS_BNB_DISPLAY = input.bool(defval = true, title = "BNB", inline = INLINE_BNB, group = GROUP_ASSETS)
-// MY_BNB_POSITION = input.float(defval = INPUT_BNB_POSITION, title = POSITION_TITLE, inline = INLINE_BNB, group = GROUP_ASSETS)
-// MY_BNB_COST = input.float(defval = INPUT_BNB_COST, title = CRYPTO_COST_TITLE, inline = INLINE_BNB, group = GROUP_ASSETS)
 MY_BNB_POSITION = INPUT_BNB_POSITION
 MY_BNB_COST = INPUT_BNB_COST
 
 IS_CRO_DISPLAY = input.bool(defval = true, title = "CRO", inline = INLINE_CRO, group = GROUP_ASSETS)
-// MY_CRO_POSITION = input.float(defval = INPUT_CRO_POSITION, title = POSITION_TITLE, inline = INLINE_CRO, group = GROUP_ASSETS)
-// MY_CRO_COST = input.float(defval = INPUT_CRO_COST, title = CRYPTO_COST_TITLE, inline = INLINE_CRO, group = GROUP_ASSETS)
 MY_CRO_POSITION = INPUT_CRO_POSITION
 MY_CRO_COST = INPUT_CRO_COST
-
-// 其他資產
-IS_OTHER_DISPLAY = input.bool(defval = false, title = "淨利(零)幣?", inline = INLINE_OTHER, group = GROUP_ASSETS)
-MY_OTHER_CRYPTO_COST = 0
-
 
 // ============================================================================
 // 輸入參數 - 版本資訊
@@ -336,14 +361,6 @@ MY_OTHER_CRYPTO_COST = 0
 INPUT_VERSION_NAME = input.string(defval = VERSION_NAME, title = "版本", options = [VERSION_NAME], tooltip = RELEASE_NOTE, group = GROUP_VERSION)
 
 // 3. Constant value initialization
-// ============================================================================
-// 字串常數 - 表格顯示標題和圖示
-// ============================================================================
-var string CASH_TITLE = "❶ 現金"
-var string TW_STOCKS_TITLE = "➋ 台股"
-var string CRYPTO_TITLE = "➌ 幣圈"
-var string ICON_MONEY = "💰 "
-
 // ============================================================================
 // 字串常數 - TradingView 價格符號（匯率）
 // ============================================================================
@@ -354,6 +371,11 @@ var string USD_TWD_SYMBOL = "FX_IDC:USDTWD"
 // 字串常數 - TradingView 價格符號（台股）
 // ============================================================================
 var string STOCK_0050_SYMBOL = "TWSE_DLY:0050"
+
+// ============================================================================
+// 字串常數 - TradingView 價格符號（美股）
+// ============================================================================
+var string MSTR_SYMBOL = "NASDAQ:MSTR"
 
 // ============================================================================
 // 字串常數 - TradingView 價格符號（主要加密貨幣）
@@ -367,9 +389,11 @@ var string BNB_SYMBOL = "BINANCE:BNBUSDT"
 // ============================================================================
 // 顏色常數 - 表格顯示顏色
 // ============================================================================
-// PNG base colors with user-controlled background transparency.
-color DASH_BG = color.new(#0D1119, INPUT_DASHBOARD_TRANSPARENCY)
-color DASH_PANEL = color.new(#151C28, INPUT_DASHBOARD_TRANSPARENCY)
+// 背景色先定義不透明底色再套透明度：color.from_gradient 會連透明度一起內插，混色必須在不透明底色上做。
+const color DASH_BG_BASE = #0D1119
+const color DASH_PANEL_BASE = #151C28
+const color DASH_GROUP_BASE = #1C2534
+const color DASH_NOTICE_BASE = #29251E
 const color DASH_LINE = #293446
 const color DASH_TEXT = #E5EBF5
 const color DASH_MUTED = #93A3BA
@@ -377,14 +401,27 @@ const color DASH_GREEN = #5CDDBA
 const color DASH_RED = #FF8294
 const color DASH_BLUE = #82ADFF
 const color DASH_AMBER = #EABF73
+const color DASH_VIOLET = #B79CFF
 const color DASH_DEBT = #D9949A
-color DASH_NOTICE = color.new(#29251E, INPUT_DASHBOARD_TRANSPARENCY)
-color DASH_GROUP = color.new(#1C2534, INPUT_DASHBOARD_TRANSPARENCY)
-var color COLOR_MY_WHITE = DASH_TEXT
-var color COLOR_BG = DASH_PANEL
-var color DF_TEXT_COLOR = DASH_TEXT
-var color DF_CELL_COLOR = DASH_PANEL
-var color DF_ASSET_TITLE_COLOR = DASH_BLUE
+
+dashboardSurface(color base) =>
+    color.new(base, INPUT_DASHBOARD_TRANSPARENCY)
+
+dashboardMix(color base, color accent, float amount) =>
+    color.from_gradient(amount, 0, 1, base, accent)
+
+// 分類色唯一來源：配置條、精簡模式偏離表與明細分類列都查這裡。
+dashboardCategoryColor(string category) =>
+    switch category
+        "cash" => DASH_BLUE
+        "tw" => DASH_GREEN
+        "us" => DASH_VIOLET
+        "crypto" => DASH_AMBER
+        => DASH_TEXT
+
+color DASH_BG = dashboardSurface(DASH_BG_BASE)
+color DASH_PANEL = dashboardSurface(DASH_PANEL_BASE)
+color DASH_NOTICE = dashboardSurface(DASH_NOTICE_BASE)
 
 // 4. Variable declaration
 // ============================================================================
@@ -401,18 +438,15 @@ type RecordData
 // ============================================================================
 type CryptoAssetData
     float remain              // 當前資產價值（用於排序）
-    string displayType       // 顯示類型："withIncome", "withoutIncome", "blank", "blankWithIncome"
     string assetName         // 資產名稱
-    string titleRatio        // 配比標題文字
     float nowRatio           // 當前配比
-    string rebalanceText     // 再平衡文字（可選，用於 withIncome 和 withoutIncome）
-    float diffRatio          // 配比差異（可選，用於 withIncome 和 withoutIncome）
-    float judgeRatio         // 判斷閾值（可選，用於 withIncome 和 withoutIncome）
+    string rebalanceText     // 再平衡文字
+    float judgeRatio         // 判斷閾值
     float pnl                // 損益金額
     float pnlPercent         // 損益百分比
-    float income             // 已實現收入（可選，用於 withIncome 和 blankWithIncome）
-    float cost               // 原始總成本（可選，用於 withIncome 和 blankWithIncome）
-    float inputCost          // 當前持有資產成本（可選，用於 withIncome 和 blankWithIncome）
+    float income             // 已實現收入
+    float cost               // 原始總成本
+    float inputCost          // 當前持有資產成本
 
 // ============================================================================
 // 價格變數 - 從 TradingView 獲取的即時價格
@@ -421,6 +455,8 @@ type CryptoAssetData
 var float pUsd_Twd = na
 // 台股
 var float p0050 = na
+// 美股
+var float pMSTR = na
 // 主要加密貨幣
 var float pBTC = na
 var float pETH = na
@@ -452,156 +488,9 @@ var label chartLowLabel = na
 // 表格變數 - 用於顯示資訊的表格
 // ============================================================================
 var table displayTabel = na            // 主要顯示表格
-var table ratioTabel = na              // 配比表格（目前未使用）
 var array<RecordData> rdArray = array.new<RecordData>()  // 歷史記錄陣列
 
 // 5. Define functions
-// ============================================================================
-// 表格渲染函數
-// ============================================================================
-
-// 格式化 PNL 文字顯示
-// _stateIcon : 狀態圖示（如 🚀、😀 等）
-// _pnlText : 損益金額文字
-// _pnlPercentText : 損益百分比文字
-getPNLText(string _stateIcon, string _pnlText, string _pnlPercentText) =>
-    string output = lib.DISPLAY_NONE()
-    if _stateIcon != lib.DISPLAY_NONE()
-        output := "\t" + _pnlText + "\t【" + _pnlPercentText + "】" + _stateIcon
-    output
-
-// 渲染表格單元格（主要顯示表格）
-// columnID : 欄位編號
-// rowID : 行編號
-// displayText : 顯示文字
-// textColor : 文字顏色
-// background : 背景顏色
-cell(int columnID, int rowID, string displayText, color textColor, color background) =>
-    table.cell(
-     table_id       =  displayTabel,
-     column         =  columnID,
-     row            =  rowID,
-     text           =  displayText,
-     text_color     =  textColor,
-     text_size      =  lib.getTableSize(INPUT_DISPLAY_SIZE),
-     bgcolor        =  background
-     )
-
-// 渲染表格單元格（配比表格，目前未使用）
-// columnID : 欄位編號
-// rowID : 行編號
-// displayText : 顯示文字
-// textColor : 文字顏色
-// background : 背景顏色
-cellRatio(int columnID, int rowID, string displayText, color textColor, color background) =>
-    table.cell(
-     table_id       =  ratioTabel,
-     column         =  columnID,
-     row            =  rowID,
-     text           =  displayText,
-     text_color     =  textColor,
-     text_size      =  lib.getTableSize(INPUT_DISPLAY_SIZE),
-     bgcolor        =  background
-     )
-
-// 渲染空白再平衡行（無再平衡資訊）
-// rowID : 行編號
-// targetSymbol : 目標資產符號名稱
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-cellBlankRebalance(int rowID, string targetSymbol, float nowRatio) =>
-    cell(0, rowID, targetSymbol, DF_ASSET_TITLE_COLOR, DF_CELL_COLOR)
-    cell(1, rowID, fm.ratioString(nowRatio), DF_TEXT_COLOR, DF_CELL_COLOR)
-    cell(2, rowID, lib.DISPLAY_NONE(), DF_TEXT_COLOR, DF_CELL_COLOR)
-
-// 渲染再平衡行（無通知顏色）
-// rowID : 行編號
-// targetSymbol : 目標資產符號名稱
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// rebalanceText : 再平衡文字（包含金額和百分比差異）
-cellRebalance(int rowID, string targetSymbol, float nowRatio, string rebalanceText) =>
-    cell(0, rowID, targetSymbol, DF_ASSET_TITLE_COLOR, DF_CELL_COLOR)
-    cell(1, rowID, fm.ratioString(nowRatio), DF_TEXT_COLOR, DF_CELL_COLOR)
-    cell(2, rowID, rebalanceText, DF_TEXT_COLOR, DF_CELL_COLOR)
-
-// 渲染再平衡行（帶通知顏色，當偏差超過閾值時顯示紫色）
-// rowID : 行編號
-// targetSymbol : 目標資產符號名稱
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// rebalanceText : 再平衡文字（包含金額和百分比差異）
-// diffRatio : 配比差異（當前配比 - 目標配比）
-// judgeRatio : 判斷閾值（當偏差比例超過此值時顯示紫色警告）
-cellRebalanceWithNotify(int rowID, string targetSymbol, float nowRatio, string rebalanceText, float diffRatio, float judgeRatio) =>
-    // 若再平衡的%數 > judgeRatio 必須優先進行再平衡
-    mRatio = diffRatio / nowRatio
-    color ratioDiffColor = if math.abs(number = mRatio) > judgeRatio
-        colour.VIOLET(0)
-    else
-        DF_TEXT_COLOR
-    cell(0, rowID, targetSymbol, DF_ASSET_TITLE_COLOR, DF_CELL_COLOR)
-    cell(1, rowID, fm.ratioString(nowRatio), DF_TEXT_COLOR, DF_CELL_COLOR)
-    cell(2, rowID, rebalanceText, ratioDiffColor, DF_CELL_COLOR)
-
-// 渲染 PNL 行（價值、損益、損益百分比）
-// rowID : 行編號
-// remain : 當前資產價值（剩餘價值）
-// pnl : 損益金額
-// pnlPercent : 損益百分比（小數，如 0.15 表示 15%）
-cellPNL(int rowID, float remain, float pnl, float pnlPercent) =>
-    float mPnlPercent = na(pnlPercent) ? 0 : pnlPercent
-    string remainText = fm.fString(remain, 0)
-    cell(3, rowID, remainText, DF_TEXT_COLOR, DF_CELL_COLOR)
-
-    string pnlText = pnl == 0 ? lib.DISPLAY_NONE() : fm.fString(pnl, 0)
-    string pnlPercentText = mPnlPercent == 0 ? lib.DISPLAY_NONE() : fm.ratioString(mPnlPercent)
-    [stateIcon, stateColor] = lib.ratioStateJudge(mPnlPercent * 100, colour.LIME_GREEN(0))
-    cell(
-     columnID         =  4,
-     rowID            =  rowID,
-     displayText      =  getPNLText(stateIcon, pnlText, pnlPercentText),
-     textColor        =  stateColor,
-     background       =  DF_CELL_COLOR
-     )
-    int nextRow = rowID + 1
-    nextRow
-
-// 渲染已結盈虧行
-// rowID : 行編號
-// _income : 已實現收入（賣出獲得的金額）
-// _cost : 原始總成本
-// input_symbol_cost : 當前持有資產的成本
-cellIncome(int rowID, float _income, float _cost, float input_symbol_cost) =>
-    float settlement = _income - (_cost - input_symbol_cost)
-    string settleText = fm.fString(settlement, 0)
-    color textColor = if settlement < 0
-        color.red
-    else if settlement > 0
-        colour.LIME_GREEN(0)
-    else
-        DF_TEXT_COLOR
-    cell(5, rowID, settleText, textColor, DF_CELL_COLOR)
-
-// 渲染已結盈虧行（使用買賣價格計算）
-// rowID : 行編號
-// income : 賣出獲得的總收入
-// cost : 買入的總成本
-// sold : 已賣出的數量
-// bought : 總買入數量
-cellIncome2(int rowID, float income, float cost, float sold, float bought) =>
-    float buy_price = cost / bought
-    float sell_price = income / sold
-    float realized = (sell_price - buy_price) * sold
-    string settleText = fm.fString(realized, 0)
-    color textColor = realized >= 0 ? colour.LIME_GREEN(0) : colour.FIRE_BRICK(0)
-    cell(5, rowID, settleText, textColor, DF_CELL_COLOR)
-
-// 渲染空白行（用於分隔）
-// rowID : 行編號
-cellBlank(int rowID) =>
-    for i = 0 to 4
-        table.cell(displayTabel, column = i, row = rowID,  text = "", height = 1)
-    int nextRow = rowID + 1
-    nextRow
-
 // ============================================================================
 // 計算輔助函數
 // ============================================================================
@@ -624,28 +513,6 @@ getRebalanceText(string bankName, float bankAval, float rebalance) =>
         bankName + "買進 " + str.tostring(_rebalance, "#,##0") + "\t" + TWD + "（免入金）"
     output
 
-// 獲取顯示資訊文字和顏色（根據顯示模式）
-// _totalAssets : 總資產
-// _totalSpeculationAssets : 總投機資產（台股+幣圈）
-// _speculationPNL : 投機損益金額
-// _speculationPNLRatio : 投機損益百分比（小數，如 0.15 表示 15%）
-getDisplayInfo(float _totalAssets, float _totalSpeculationAssets, float _speculationPNL, float _speculationPNLRatio) =>
-    string opText = if INPUT_DISPLAY_INFO == INFO_UNSTEADY_ASSETS
-        ICON_MONEY + fm.fString(_totalSpeculationAssets, 0)
-    else if INPUT_DISPLAY_INFO == INFO_PNL_ASSETS
-        ICON_MONEY + fm.fString(_speculationPNL, 0) + "\t【" + fm.ratioString(_speculationPNLRatio) + "】\t"
-    else
-        ICON_MONEY + fm.fString(totalAssets, 0)
-
-    [mIcon, mColor] = lib.ratioStateJudge(_speculationPNLRatio * 100, colour.LIME_GREEN(0))
-    color opColor = if INPUT_DISPLAY_INFO == INFO_UNSTEADY_ASSETS
-        colour.GOLDER_ROD(0)
-    else if INPUT_DISPLAY_INFO == INFO_PNL_ASSETS
-        mColor
-    else
-        colour.GOLD(0)
-    [opText, opColor]
-
 // 創建新的記錄資料
 // _year : 年份
 // _month : 月份
@@ -660,14 +527,6 @@ newData(int _year, int _month, int _day, float _nowTotal) =>
 getCurrentSymbol(float value) =>
     string mOutput = fm.fString(value, 4)
     label debugLabel = debug.printLabel("圖表ID : " + syminfo.tickerid + ", 價格 : " + mOutput)
-    // label.delete(id = debugLabel[1])
-
-// 調試函數：顯示調試值
-// value : 要顯示的調試值
-getDebugValue(value) =>
-    string ddd = str.format("{0,time,HH:mm:ss.SSS}", timenow)
-    string mOutput = str.tostring(value = value)
-    label debugLabel = debug.printLabel(mOutput)
     // label.delete(id = debugLabel[1])
 
 // ============================================================================
@@ -722,78 +581,6 @@ appendRebalanceQtyText(string rebalanceText, float rebalanceValue, float price, 
     output
 
 // ============================================================================
-// 資產顯示函數
-// ============================================================================
-
-// 顯示加密貨幣資產行（帶已結盈虧）
-// rowID : 行編號
-// assetName : 資產名稱
-// titleRatio : 標題中的配比文字（如 "\t【15%】"）
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// rebalanceText : 再平衡文字（包含金額和百分比差異）
-// diffRatio : 配比差異（當前配比 - 目標配比）
-// judgeRatio : 判斷閾值（當偏差比例超過此值時顯示紫色警告）
-// remain : 當前資產價值（剩餘價值）
-// pnl : 損益金額
-// pnlPercent : 損益百分比（小數，如 0.15 表示 15%）
-// income : 已實現收入（賣出獲得的金額，USD）
-// cost : 原始總成本（USD）
-// inputCost : 當前持有資產的成本（USD）
-// usdEx : 美元匯率轉換係數
-displayCryptoAssetWithIncome(int rowID, string assetName, string titleRatio, float nowRatio, string rebalanceText, float diffRatio, float judgeRatio, float remain, float pnl, float pnlPercent, float income, float cost, float inputCost, float usdEx) =>
-    cellRebalanceWithNotify(rowID, assetName + titleRatio, nowRatio, rebalanceText, diffRatio, judgeRatio)
-    cellIncome(rowID, income * usdEx, cost * usdEx, inputCost * usdEx)
-    int nextRow = cellPNL(rowID, remain, pnl, pnlPercent)
-    nextRow
-
-// 顯示加密貨幣資產行（無已結盈虧）
-// rowID : 行編號
-// assetName : 資產名稱
-// titleRatio : 標題中的配比文字（如 "\t【15%】"）
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// rebalanceText : 再平衡文字（包含金額和百分比差異）
-// diffRatio : 配比差異（當前配比 - 目標配比）
-// judgeRatio : 判斷閾值（當偏差比例超過此值時顯示紫色警告）
-// remain : 當前資產價值（剩餘價值）
-// pnl : 損益金額
-// pnlPercent : 損益百分比（小數，如 0.15 表示 15%）
-displayCryptoAssetWithoutIncome(int rowID, string assetName, string titleRatio, float nowRatio, string rebalanceText, float diffRatio, float judgeRatio, float remain, float pnl, float pnlPercent) =>
-    cellRebalanceWithNotify(rowID, assetName + titleRatio, nowRatio, rebalanceText, diffRatio, judgeRatio)
-    cell(5, rowID, lib.DISPLAY_NONE(), DF_TEXT_COLOR, DF_CELL_COLOR)
-    int nextRow = cellPNL(rowID, remain, pnl, pnlPercent)
-    nextRow
-
-// 顯示加密貨幣資產行（僅顯示，無再平衡）
-// rowID : 行編號
-// assetName : 資產名稱
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// remain : 當前資產價值（剩餘價值）
-// pnl : 損益金額
-// pnlPercent : 損益百分比（小數，如 0.15 表示 15%）
-displayCryptoAssetBlank(int rowID, string assetName, float nowRatio, float remain, float pnl, float pnlPercent) =>
-    cellBlankRebalance(rowID, assetName, nowRatio)
-    cell(5, rowID, lib.DISPLAY_NONE(), DF_TEXT_COLOR, DF_CELL_COLOR)
-    int nextRow = cellPNL(rowID, remain, pnl, pnlPercent)
-    nextRow
-
-// 顯示加密貨幣資產行（僅顯示，無再平衡，但有已結盈虧）
-// rowID : 行編號
-// assetName : 資產名稱
-// nowRatio : 當前配比（小數，如 0.15 表示 15%）
-// remain : 當前資產價值（剩餘價值）
-// pnl : 損益金額
-// pnlPercent : 損益百分比（小數，如 0.15 表示 15%）
-// income : 已實現收入（賣出獲得的金額，USD）
-// cost : 原始總成本（USD）
-// inputCost : 當前持有資產的成本（USD）
-// usdEx : 美元匯率轉換係數
-displayCryptoAssetBlankWithIncome(int rowID, string assetName, float nowRatio, float remain, float pnl, float pnlPercent, float income, float cost, float inputCost, float usdEx) =>
-    cellBlankRebalance(rowID, assetName, nowRatio)
-    cellIncome(rowID, income * usdEx, cost * usdEx, inputCost * usdEx)
-    int nextRow = cellPNL(rowID, remain, pnl, pnlPercent)
-    nextRow
-
-// ============================================================================
 // 動態排序相關函數
 // ============================================================================
 
@@ -801,24 +588,20 @@ displayCryptoAssetBlankWithIncome(int rowID, string assetName, float nowRatio, f
 // 返回包含所有要顯示資產的數組
 // 所有參數都是 runtime 計算的值，需要作為參數傳入
 collectCryptoAssets(
- float remainBTC, float pnlBTC, float pnlPercentBTC, float nowBTCRatio, string btcRebalaneText, float btcDiffRatio, string titleBTCRatio,
- float remainETH, float pnlETH, float pnlPercentETH, float nowETHRatio, string ethRebalaneText, float ethDiffRatio, string titleETHRatio,
- float remainADA, float pnlADA, float pnlPercentADA, float nowADARatio, string adaRebalaneText, float adaDiffRatio, string titleADARatio,
- float remainBNB, float pnlBNB, float pnlPercentBNB, float nowBNBRatio, string bnbRebalaneText, float bnbDiffRatio, string titleBNBRatio,
- float remainCRO, float pnlCRO, float pnlPercentCRO, float nowCRORatio, string croRebalaneText, float croDiffRatio, string titleCRORatio
+ float remainBTC, float pnlBTC, float pnlPercentBTC, float nowBTCRatio, string btcRebalaneText,
+ float remainETH, float pnlETH, float pnlPercentETH, float nowETHRatio, string ethRebalaneText,
+ float remainADA, float pnlADA, float pnlPercentADA, float nowADARatio, string adaRebalaneText,
+ float remainBNB, float pnlBNB, float pnlPercentBNB, float nowBNBRatio, string bnbRebalaneText,
+ float remainCRO, float pnlCRO, float pnlPercentCRO, float nowCRORatio, string croRebalaneText
  ) =>
     array<CryptoAssetData> assets = array.new<CryptoAssetData>()
 
-    // BTC - withIncome
     if IS_BTC_DISPLAY
         asset = CryptoAssetData.new(
          remain = remainBTC,
-         displayType = "withIncome",
          assetName = "₿\tBTC",
-         titleRatio = titleBTCRatio,
          nowRatio = nowBTCRatio,
          rebalanceText = btcRebalaneText,
-         diffRatio = btcDiffRatio,
          judgeRatio = INPUT_CRYPTO_JUDGE_RATIO / 100,
          pnl = pnlBTC,
          pnlPercent = pnlPercentBTC,
@@ -828,16 +611,12 @@ collectCryptoAssets(
          )
         array.push(assets, asset)
 
-    // ETH - withIncome
     if IS_ETH_DISPLAY
         asset = CryptoAssetData.new(
          remain = remainETH,
-         displayType = "withIncome",
          assetName = "⟠\tETH",
-         titleRatio = titleETHRatio,
          nowRatio = nowETHRatio,
          rebalanceText = ethRebalaneText,
-         diffRatio = ethDiffRatio,
          judgeRatio = INPUT_CRYPTO_JUDGE_RATIO / 100,
          pnl = pnlETH,
          pnlPercent = pnlPercentETH,
@@ -847,16 +626,12 @@ collectCryptoAssets(
          )
         array.push(assets, asset)
 
-    // ADA - withIncome
     if IS_ADA_DISPLAY
         asset = CryptoAssetData.new(
          remain = remainADA,
-         displayType = "withIncome",
          assetName = "ADA",
-         titleRatio = titleADARatio,
          nowRatio = nowADARatio,
          rebalanceText = adaRebalaneText,
-         diffRatio = adaDiffRatio,
          judgeRatio = INPUT_CRYPTO_JUDGE_RATIO / 100,
          pnl = pnlADA,
          pnlPercent = pnlPercentADA,
@@ -866,16 +641,12 @@ collectCryptoAssets(
          )
         array.push(assets, asset)
 
-    // BNB - withoutIncome
     if IS_BNB_DISPLAY
         asset = CryptoAssetData.new(
          remain = remainBNB,
-         displayType = "withIncome",
          assetName = "BNB",
-         titleRatio = titleBNBRatio,
          nowRatio = nowBNBRatio,
          rebalanceText = bnbRebalaneText,
-         diffRatio = bnbDiffRatio,
          judgeRatio = INPUT_CRYPTO_JUDGE_RATIO / 100,
          pnl = pnlBNB,
          pnlPercent = pnlPercentBNB,
@@ -885,16 +656,12 @@ collectCryptoAssets(
          )
         array.push(assets, asset)
 
-    // CRO - withIncome
     if IS_CRO_DISPLAY
         asset = CryptoAssetData.new(
          remain = remainCRO,
-         displayType = "withIncome",
          assetName = "CRO",
-         titleRatio = titleCRORatio,
          nowRatio = nowCRORatio,
          rebalanceText = croRebalaneText,
-         diffRatio = croDiffRatio,
          judgeRatio = INPUT_CRYPTO_JUDGE_RATIO / 100,
          pnl = pnlCRO,
          pnlPercent = pnlPercentCRO,
@@ -920,22 +687,6 @@ sortAssetsByRemain(array<CryptoAssetData> assets) =>
                     array.set(assets, j + 1, asset1)
     assets
 
-// 根據資產類型動態調用對應的顯示函數
-// rowID : 行編號
-// asset : 資產數據對象
-// usdEx : 美元匯率轉換係數
-renderCryptoAsset(int rowID, CryptoAssetData asset, float usdEx) =>
-    int nextRow = rowID
-    if asset.displayType == "withIncome"
-        nextRow := displayCryptoAssetWithIncome(rowID, asset.assetName, asset.titleRatio, asset.nowRatio, asset.rebalanceText, asset.diffRatio, asset.judgeRatio, asset.remain, asset.pnl, asset.pnlPercent, asset.income, asset.cost, asset.inputCost, usdEx)
-    else if asset.displayType == "withoutIncome"
-        nextRow := displayCryptoAssetWithoutIncome(rowID, asset.assetName, asset.titleRatio, asset.nowRatio, asset.rebalanceText, asset.diffRatio, asset.judgeRatio, asset.remain, asset.pnl, asset.pnlPercent)
-    else if asset.displayType == "blank"
-        nextRow := displayCryptoAssetBlank(rowID, asset.assetName, asset.nowRatio, asset.remain, asset.pnl, asset.pnlPercent)
-    else if asset.displayType == "blankWithIncome"
-        nextRow := displayCryptoAssetBlankWithIncome(rowID, asset.assetName, asset.nowRatio, asset.remain, asset.pnl, asset.pnlPercent, asset.income, asset.cost, asset.inputCost, usdEx)
-    nextRow
-
 // 6. Code logic start
 // ============================================================================
 // 步驟 1：驗證配比設定
@@ -943,7 +694,7 @@ renderCryptoAsset(int rowID, CryptoAssetData asset, float usdEx) =>
 if INPUT_CASH_RATIO + INPUT_SPECULATION_RATIO != 100
     runtime.error(message = "現金資產配比問題")
 
-if INPUT_CRYPTO_RATIO + INPUT_TW_STOCKS_RATIO != 100
+if INPUT_CRYPTO_RATIO + INPUT_TW_STOCKS_RATIO + INPUT_US_STOCKS_RATIO != 100
     runtime.error(message = "加密資產與股票配比問題")
 
 // 驗證加密貨幣內部配比總和
@@ -963,6 +714,8 @@ if checkCryptoRatio != 100
 pUsd_Twd := request.security(symbol = USD_TWD_SYMBOL, timeframe = TIME_FRAME, expression = close)
 // 台股
 p0050 := request.security(symbol =  STOCK_0050_SYMBOL, timeframe = TIME_FRAME, expression = close)
+// 美股
+pMSTR := request.security(symbol = MSTR_SYMBOL, timeframe = TIME_FRAME, expression = close)
 // 主要加密貨幣
 pBTC := request.security(symbol =  BTC_SYMBOL, timeframe = TIME_FRAME, expression = close)
 pETH := request.security(symbol =  ETH_SYMBOL, timeframe = TIME_FRAME, expression = close)
@@ -985,8 +738,11 @@ speculationRatio = INPUT_SPECULATION_RATIO / 100
 // 資產內部配比
 cryptoRatio = INPUT_CRYPTO_RATIO / 100 * speculationRatio
 twStocksRatio = INPUT_TW_STOCKS_RATIO / 100 * speculationRatio
+usStocksRatio = INPUT_US_STOCKS_RATIO / 100 * speculationRatio
 // 台股內部配比
 _0050Ratio = twStocksRatio * _0050_RATIO
+// 美股內部配比
+mstrRatio = usStocksRatio * MSTR_RATIO
 // 加密貨幣內部配比
 btcRatio = cryptoRatio * BTC_CRYPTO_RATIO
 ethRatio = cryptoRatio * ETH_CRYPTO_RATIO
@@ -1004,18 +760,18 @@ totalCashUsd = (INPUT_BITO + EXCHANGE_USD) * usdEx
 totalCash = totalCashTwd + totalCashUsd
 // 台股總價值
 totalStocksAssets = (p0050 * MY_0050_POSITION) * twdEx
+// 美股總價值（未持有時不受報價缺值影響）
+totalUsStocksAssets = (MY_MSTR_POSITION == 0 ? 0 : pMSTR * MY_MSTR_POSITION) * usdEx
 // 主要加密貨幣總價值
 mainCryptoAssets  = pBTC * MY_BTC_POSITION
 mainCryptoAssets += pETH * MY_ETH_POSITION
 mainCryptoAssets += pCRO * MY_CRO_POSITION
 mainCryptoAssets += pADA * MY_ADA_POSITION
 mainCryptoAssets += pBNB * MY_BNB_POSITION
-// 其他加密貨幣總價值
-otherCryptoASssets  = 0
-// 加密貨幣總價值（主要部位 + 其他；交易所 USDT 已歸入現金）
-totalCryptoAssets = (mainCryptoAssets + otherCryptoASssets) * usdEx
-// 總投機資產（台股 + 加密貨幣）
-totalSpeculationAssets = totalStocksAssets + totalCryptoAssets
+// 加密貨幣總價值（交易所 USDT 已歸入現金）
+totalCryptoAssets = mainCryptoAssets * usdEx
+// 總投機資產（台股 + 美股 + 加密貨幣）
+totalSpeculationAssets = totalStocksAssets + totalUsStocksAssets + totalCryptoAssets
 // 總資產（現金 + 投機）
 totalAssets := totalCash + totalSpeculationAssets
 
@@ -1023,8 +779,8 @@ totalAssets := totalCash + totalSpeculationAssets
 // 步驟 6：計算成本和負債
 // ============================================================================
 // 總投入成本（股票+幣圈）- 幣託U - 交易所 USDT（買入前皆視為美金現金）
+// 美股本金是從幣圈轉出的資金，已含在 ALL_CRYPTO_COST，不另計以免重複。
 allCost = (ALL_STOCKS_COST + ALL_CRYPTO_COST) * twdEx - (INPUT_BITO + EXCHANGE_USD) * usdEx
-//allCost = (ALL_STOCKS_COST + ALL_CRYPTO_COST) * twdEx - INPUT_BITO * usdEx - INPUT_CRYPTO_COM_VISA * usdEx  // 總投入成本（股票+幣圈）- 幣託U - CRO卡
 // 總負債
 allDebt = DEBT * twdEx
 
@@ -1034,10 +790,10 @@ allDebt = DEBT * twdEx
 // 當前配比
 cashRatioNow = totalCash / totalAssets
 twStocksRatioNow = totalStocksAssets / totalAssets
+usStocksRatioNow = totalUsStocksAssets / totalAssets
 cryptoRatioNow = totalCryptoAssets / totalAssets
 // 投機損益
 speculationPNL = totalSpeculationAssets - allCost + INPUT_CRYPTO_COM_VISA * usdEx
-//speculationPNL = totalSpeculationAssets - allCost  // 投機損益（不含刷卡金額）
 speculationPNLRatio = speculationPNL / allCost
 
 // ============================================================================
@@ -1045,6 +801,7 @@ speculationPNLRatio = speculationPNL / allCost
 // ============================================================================
 cashRebalance = totalAssets * cashRatio - totalCash
 stockRebalance = totalAssets * twStocksRatio - totalStocksAssets
+usStockRebalance = totalAssets * usStocksRatio - totalUsStocksAssets
 cryptoRebalance = totalAssets * cryptoRatio - totalCryptoAssets
 
 // ============================================================================
@@ -1052,14 +809,14 @@ cryptoRebalance = totalAssets * cryptoRatio - totalCryptoAssets
 // ============================================================================
 // 台股
 [remain0050, pnl0050, pnlPercent0050, now0050Ratio] = calculateAssetValue(p0050, MY_0050_POSITION, MY_0050_COST, totalAssets, twdEx)
+// 美股
+[remainMSTR, pnlMSTR, pnlPercentMSTR, nowMSTRRatio] = calculateAssetValue(pMSTR, MY_MSTR_POSITION, MY_MSTR_COST, totalAssets, usdEx)
 // 主要加密貨幣
 [remainBTC, pnlBTC, pnlPercentBTC, nowBTCRatio] = calculateAssetValue(pBTC, MY_BTC_POSITION, MY_BTC_COST, totalAssets, usdEx)
 [remainETH, pnlETH, pnlPercentETH, nowETHRatio] = calculateAssetValue(pETH, MY_ETH_POSITION, MY_ETH_COST, totalAssets, usdEx)
 [remainCRO, pnlCRO, pnlPercentCRO, nowCRORatio] = calculateAssetValue(pCRO, MY_CRO_POSITION, MY_CRO_COST, totalAssets, usdEx)
 [remainADA, pnlADA, pnlPercentADA, nowADARatio] = calculateAssetValue(pADA, MY_ADA_POSITION, MY_ADA_COST, totalAssets, usdEx)
 [remainBNB, pnlBNB, pnlPercentBNB, nowBNBRatio] = calculateAssetValue(pBNB, MY_BNB_POSITION, MY_BNB_COST, totalAssets, usdEx)
-// 其他資產
-//[remainOther, pnlOther, pnlPercentOther, nowOthersRatio] = lib.calByRemain(otherCryptoASssets * usdEx, MY_OTHER_CRYPTO_COST * usdEx, totalAssets)
 // 現金明細比例（台幣 / 美金）
 cashTwdRatioNow = totalCashTwd / totalAssets
 cashUsdRatioNow = totalCashUsd / totalAssets
@@ -1067,8 +824,6 @@ cashUsdRatioNow = totalCashUsd / totalAssets
 // ============================================================================
 // 步驟 10：準備顯示資訊
 // ============================================================================
-// 獲取顯示資訊文字和顏色（根據顯示模式）
-[infoText, infoColor] = getDisplayInfo(totalAssets, totalSpeculationAssets, speculationPNL, speculationPNLRatio)
 // 獲取當前日期和時間
 string currentDate = str.format_time(timenow, "yyyy/MM/dd", "Asia/Taipei")
 string currentTime = str.format_time(timenow, "HH:mm:ss", "Asia/Taipei")
@@ -1076,22 +831,14 @@ string currentTime = str.format_time(timenow, "HH:mm:ss", "Asia/Taipei")
 // ============================================================================
 // 步驟 11：計算大類資產再平衡資訊（現金、台股、幣圈）
 // ============================================================================
-// 現金再平衡
-float cashDiffRatio = lib.getRatioDiff(cashRatioNow, cashRatio)
-string cashDiffText = str.tostring(cashRebalance, "#,##0") + "\t【" + fm.ratioString(cashDiffRatio) + "】"
-color cashColor = math.abs(cashDiffRatio) > 0.1 ? colour.FIRE_BRICK(0) : DF_TEXT_COLOR
-
 // 台股再平衡
-float twStockDiffRatio = lib.getRatioDiff(twStocksRatioNow, twStocksRatio)
-string twStockDiffText = fm.fString(stockRebalance, 0) + "\t【" + fm.ratioString(twStockDiffRatio) + "】"
 string twStockPNLText = getRebalanceText("口袋 ", INPUT_BANK3, stockRebalance)
-color stockColor = math.abs(twStockDiffRatio) > 0.1 ? colour.FIRE_BRICK(0) : DF_TEXT_COLOR
+
+// 美股再平衡
+string usStockPNLText = getRebalanceText("券商 ", 0, usStockRebalance)
 
 // 幣圈再平衡
-float cryptoDiffRatio = lib.getRatioDiff(cryptoRatioNow, cryptoRatio)
-string cryptoDiffText = fm.fString(cryptoRebalance, 0) + "\t【" + fm.ratioString(cryptoDiffRatio) + "】"
 string cryptoPNLText = getRebalanceText("MAX ", (INPUT_BITO + EXCHANGE_USD) * pUsd_Twd, cryptoRebalance)
-color cryptoColor = math.abs(cryptoDiffRatio) > 0.1 ? colour.FIRE_BRICK(0) : DF_TEXT_COLOR
 
 // ============================================================================
 // 步驟 12：計算個別資產再平衡資訊
@@ -1099,6 +846,10 @@ color cryptoColor = math.abs(cryptoDiffRatio) > 0.1 ? colour.FIRE_BRICK(0) : DF_
 // 台股資產再平衡
 [_0050DiffRatio, _0050RebalanceValue, _0050RebalanceText] = calculateRebalanceInfo(now0050Ratio, _0050Ratio, remain0050, totalAssets)
 _0050RebalanceText := appendRebalanceQtyText(_0050RebalanceText, _0050RebalanceValue, p0050 * twdEx, false, "股")
+
+// 美股資產再平衡
+[mstrDiffRatio, mstrRebalanceValue, mstrRebalanceText] = calculateRebalanceInfo(nowMSTRRatio, mstrRatio, remainMSTR, totalAssets)
+mstrRebalanceText := appendRebalanceQtyText(mstrRebalanceText, mstrRebalanceValue, pMSTR, INPUT_DISPLAY_CURRENCY == TWD, "股")
 
 // 加密資產再平衡
 [btcDiffRatio, btcRebalanceValue, btcRebalaneText] = calculateRebalanceInfo(nowBTCRatio, btcRatio, remainBTC, totalAssets)
@@ -1111,32 +862,6 @@ ethRebalaneText := appendRebalanceQtyText(ethRebalaneText, ethRebalanceValue, pE
 adaRebalaneText := appendRebalanceQtyText(adaRebalaneText, adaRebalanceValue, pADA, INPUT_DISPLAY_CURRENCY == TWD, "顆")
 bnbRebalaneText := appendRebalanceQtyText(bnbRebalaneText, bnbRebalanceValue, pBNB, INPUT_DISPLAY_CURRENCY == TWD, "顆")
 croRebalaneText := appendRebalanceQtyText(croRebalaneText, croRebalanceValue, pCRO, INPUT_DISPLAY_CURRENCY == TWD, "顆")
-// [arbDiffRatio, arbRebalanceValue, arbRebalaneText] = calculateRebalanceInfo(nowARBRatio, arbRatio, remainARB, totalAssets)
-// [opDiffRatio, opRebalanceValue, opRebalaneText] = calculateRebalanceInfo(nowOPRatio, opRatio, remainOP, totalAssets)
-
-// 其他資產再平衡（目前註釋）
-//float otherDiffRatio = lib.getRatioDiff(nowOthersRatio, otherRatio / 100)
-//float otherRebalanceValue = totalAssets * otherRatio / 100 - remainOther
-//string otherRebalaneText = fm.fString(otherRebalanceValue, 0) + "\t【" + fm.ratioString(otherDiffRatio) + "】"
-
-// ============================================================================
-// 步驟 13：生成表格標題中的配比文字
-// ============================================================================
-// 大類配比標題
-string titleCashRatio = "\t【" + fm.fString(INPUT_CASH_RATIO, 0) + "%】"
-string titleStockRatio = "\t【" + fm.fString(INPUT_SPECULATION_RATIO * INPUT_TW_STOCKS_RATIO / 100, 0) + "%】"
-string titleCryptoRatio = "\t【" + fm.fString(INPUT_SPECULATION_RATIO * INPUT_CRYPTO_RATIO / 100, 0) + "%】"
-// 台股配比標題
-string title0050Ratio = "\t【" + fm.fString(_0050Ratio , 0) + "%】"
-// 加密貨幣配比標題
-string titleBTCRatio = "\t【" + fm.fString(btcRatio , 0) + "%】"
-string titleETHRatio = "\t【" + fm.fString(ethRatio , 0) + "%】"
-string titleCRORatio = "\t【" + fm.fString(croRatio , 0) + "%】"
-string titleADARatio = "\t【" + fm.fString(adaRatio , 0) + "%】"
-string titleBNBRatio = "\t【" + fm.fString(bnbRatio , 0) + "%】"
-// string titleARBRatio = "\t【" + fm.fString(arbRatio , 0) + "%】"
-// string titleOPRatio = "\t【" + fm.fString(opRatio , 0) + "%】"
-//string titleOtherRatio = "\t【" + fm.fString(otherRatio , 0) + "%】"
 
 // PNG palette and a dedicated dashboard grid. All amounts use existing calculations.
 dashboardFont() =>
@@ -1190,7 +915,7 @@ dashboardCashHint() =>
     "可用現金已包含交易所美金餘額，" + (INPUT_DISPLAY_CURRENCY == TWD ? "並折算為台幣計入。" : "依目前貨幣設定以美金計入；選擇台幣時折算為台幣。")
 
 dashboardTotalAssetsHint() =>
-    "總資產組成：現金 + 台股 + 加密資產"
+    "總資產組成：現金 + 台股 + 美股 + 加密資產"
 
 dashboardDebtHint() =>
     "總負債項目：信貸"
@@ -1267,11 +992,15 @@ dashboardActionText(float value, string originalText, bool child) =>
                             output := array.get(tokens, 0) + " " + DASH_MASK_QTY + " " + array.get(tokens, array.size(tokens) - 1)
     output
 
-dashboardText(int col, int row, string value, color foreground, color background, int fontSize, string align = text.align_left, string hint = "", float rowHeight = 0) =>
+dashboardText(int col, int row, string value, color foreground, color background, int fontSize, string align = text.align_left, string hint = "", float rowHeight = 0, bool bold = false) =>
     float resolvedHeight = rowHeight
     if INPUT_DASHBOARD_MODE == "資產總覽" and rowHeight == 0
         resolvedHeight := dashboardFont() * (row == 4 ? 0.5 : row == 5 ? 0.2 : 0.25)
-    table.cell(displayTabel, col, row, value, text_color = foreground, bgcolor = background, text_size = fontSize, text_halign = align, tooltip = hint, height = resolvedHeight)
+    // text_formatting 只傳字面常數，避免參數限定為 const 時 series 值無法編譯。
+    if bold
+        table.cell(displayTabel, col, row, value, text_color = foreground, bgcolor = background, text_size = fontSize, text_halign = align, tooltip = hint, height = resolvedHeight, text_formatting = text.format_bold)
+    else
+        table.cell(displayTabel, col, row, value, text_color = foreground, bgcolor = background, text_size = fontSize, text_halign = align, tooltip = hint, height = resolvedHeight)
 
 dashboardSpan(int first, int last, int row) =>
     table.merge_cells(displayTabel, first, row, last, row)
@@ -1288,8 +1017,11 @@ dashboardMergeDetailRow(int row, bool detail = false) =>
                     dashboardSpan(col, col + spec.cells - 1, row + 1)
         col += spec.cells
 
-// The 48 equally-sized cells in row 8 fix the grid width. Cards span 11 cells
-// plus a gutter; detail widths are defined by dashboardColumn().
+// 績效損益卡的副標拆成左右兩格，說明文字與漲跌才能用不同顏色（Pine 一格只能一種文字色）。
+const int DASH_SPLIT_SUBTITLE_CARD = 1
+
+// The 48 equally-sized cells in row 8 fix the grid width. Each card is a 1-cell
+// accent stripe plus 10 content cells and a gutter; detail widths are defined by dashboardColumn().
 dashboardInitOverview(int detailCount) =>
     int lastRow = 15 + detailCount * dashboardDetailStride()
     for row = 0 to lastRow
@@ -1317,13 +1049,16 @@ dashboardInitOverview(int detailCount) =>
     dashboardSpan(0, 31, 0)
     dashboardSpan(32, 47, 0)
     for card = 0 to 3
-        int col = card * 12
         for row = 2 to 5
-            dashboardSpan(col, col + 10, row)
+            if row == 5 and card == DASH_SPLIT_SUBTITLE_CARD
+                dashboardSpan(card * 12, card * 12 + 5, row)
+                dashboardSpan(card * 12 + 6, card * 12 + 10, row)
+            else
+                dashboardSpan(card * 12, card * 12 + 10, row)
     dashboardSpan(0, 31, 7)
     dashboardSpan(32, 47, 7)
-    for item = 0 to 2
-        dashboardSpan(item * 16, item * 16 + 15, 10)
+    for item = 0 to 3
+        dashboardSpan(item * 12, item * 12 + 11, 10)
     dashboardMergeDetailRow(12)
     dashboardSpan(0, 47, 13)
     for item = 0 to detailCount - 1
@@ -1332,52 +1067,81 @@ dashboardInitOverview(int detailCount) =>
         dashboardSpan(0, 47, row + dashboardDetailStride() - 1)
     dashboardSpan(0, 47, lastRow)
 
-dashboardCard(int card, string title, string value, string subtitle, color accent, color valueColor, string hint = "") =>
+dashboardCard(int card, string title, string value, string subtitle, color subtitleColor, color accent, color valueColor, string hint = "", string subtitleLead = "") =>
     int col = card * 12
+    color cardBg = dashboardSurface(dashboardMix(DASH_PANEL_BASE, accent, 0.26))
+    // 欄寬由明細文字決定，左側直條會跟著變粗；改用高度可控的頂部細線標示卡片色。
     dashboardText(col, 2, "", accent, accent, 1, rowHeight = 0.35)
-    dashboardText(col, 3, title, accent, DASH_PANEL, dashboardFont(), text.align_center, hint)
-    dashboardText(col, 4, value, valueColor, DASH_PANEL, dashboardFont() + 10, text.align_center, hint)
-    dashboardText(col, 5, subtitle == "" ? "" : "  " + subtitle, DASH_MUTED, DASH_PANEL, math.max(9, dashboardFont() - 3), hint = hint)
+    dashboardText(col, 3, title, DASH_TEXT, cardBg, dashboardFont(), text.align_center, hint, bold = true)
+    dashboardText(col, 4, value, valueColor, cardBg, dashboardFont() + 10, text.align_center, hint)
+    int subtitleFont = math.max(9, dashboardFont() - 3)
+    if card == DASH_SPLIT_SUBTITLE_CARD
+        dashboardText(col, 5, subtitleLead == "" ? "" : subtitleLead + " ", DASH_MUTED, cardBg, subtitleFont, text.align_right, hint)
+        dashboardText(col + 6, 5, subtitle, subtitleColor, cardBg, subtitleFont, text.align_left, hint)
+    else
+        dashboardText(col, 5, subtitle, subtitleColor, cardBg, subtitleFont, text.align_center, hint)
+
+// 損益紀錄一律是台幣，呼叫端先換成顯示貨幣；隱藏敏感數字時改比較報酬率（百分點），不露出金額。
+dashboardPnlChange(float pnlNow, float recordedPnl, float cost) =>
+    float delta = pnlNow - recordedPnl
+    float rounded = INPUT_PRIVACY ? (cost > 0 ? math.round(delta / cost * 1000) / 10.0 : na) : math.round(delta)
+    string magnitude = INPUT_PRIVACY ? str.tostring(math.abs(rounded), "0.0") + " pp" : str.tostring(math.abs(rounded), "#,##0")
+    string changeText = na(rounded) ? "" : rounded == 0 ? "持平" : (rounded > 0 ? "▲ " : "▼ ") + magnitude
+    color tone = na(rounded) or rounded == 0 ? DASH_MUTED : rounded > 0 ? DASH_GREEN : DASH_RED
+    [changeText, tone]
 
 // Separate function retained for the optional two-tier value layout.
-dashboardValueStacked(int row, float value, float holding, string holdingUnit, string valueHint) =>
+dashboardValueStacked(int row, float value, float holding, string holdingUnit, string valueHint, color background) =>
     bool hasHolding = holdingUnit != ""
     string holdingText = na(holding) ? "— " + holdingUnit : INPUT_PRIVACY ? DASH_MASK_QTY + " " + holdingUnit : (holding != 0 and math.abs(holding) < 0.00000001 ? str.tostring(holding) : str.tostring(holding, "#,##0.########")) + " " + holdingUnit
-    dashboardText(dashboardColumn("value"), row, dashboardNumber(value), DASH_TEXT, DASH_PANEL, dashboardDetailFont(), text.align_center, valueHint)
-    dashboardText(dashboardColumn("value"), row + 1, hasHolding ? holdingText : "", DASH_MUTED, DASH_PANEL, math.max(8, dashboardDetailFont() - 3), text.align_center, valueHint, rowHeight = hasHolding ? dashboardFont() * 0.18 : 0.01)
+    dashboardText(dashboardColumn("value"), row, dashboardNumber(value), DASH_TEXT, background, dashboardDetailFont(), text.align_center, valueHint)
+    dashboardText(dashboardColumn("value"), row + 1, hasHolding ? holdingText : "", DASH_MUTED, background, math.max(8, dashboardDetailFont() - 3), text.align_center, valueHint, rowHeight = hasHolding ? dashboardFont() * 0.18 : 0.01)
 
 dashboardHoldingInline(float holding) =>
     na(holding) ? "—" : INPUT_PRIVACY ? DASH_MASK_QTY : holding != 0 and math.abs(holding) < 0.00000001 ? str.tostring(holding) : holding != 0 and math.abs(holding) < 0.0001 ? str.tostring(holding, "#,##0.########") : str.tostring(holding, "#,##0.####")
 
-dashboardDetail(int row, string name, float ratio, float target, float value, float pnl, float pnlPercent, float rebalance, float realized, string actionHint = "", bool child = false, float judgeRatio = na, float holding = na, string holdingUnit = "") =>
+dashboardDetail(int row, string category, string name, float ratio, float target, float value, float pnl, float pnlPercent, float rebalance, float realized, string actionHint = "", bool child = false, float judgeRatio = na, float holding = na, string holdingUnit = "") =>
     string ratioText = dashboardRatio(ratio) + (na(target) ? "" : " / " + dashboardRatio(target))
     // Tooltips only carry data the table does not already show.
     string pnlHint = na(pnlPercent) ? "" : "持倉報酬率：" + dashboardRatio(pnlPercent)
     string holdingInline = holdingUnit == "" ? "" : dashboardHoldingInline(holding)
-    string holdingHint = holdingUnit == "" or INPUT_PRIVACY or str.tostring(holding) == holdingInline ? "" : "持有量：" + str.tostring(holding) + " " + holdingUnit
+    // inline 文字帶千分位，去掉後再比對，才能判斷顯示值是否真的被四捨五入。
+    bool holdingRounded = str.tostring(holding) != str.replace_all(holdingInline, ",", "")
+    string holdingHint = holdingUnit == "" or INPUT_PRIVACY or not holdingRounded ? "" : "持有量：" + str.tostring(holding) + " " + holdingUnit
     string assetText = dashboardAssetName(name) + (not DASHBOARD_STACKED_HOLDINGS and holdingUnit != "" ? " · " + dashboardHoldingInline(holding) + (holdingUnit == "股" ? " 股" : "") : "")
-    // 分類列使用較亮的群組底色；數字欄靠右並補兩個空白作為右側留白。
-    color rowBg = child ? DASH_PANEL : DASH_GROUP
+    // 分類列以分類色微染群組底色、名稱改分類色粗體；數字欄靠右並補兩個空白作為右側留白。
+    bool categoryRow = not child and category != ""
+    color categoryColor = dashboardCategoryColor(category)
+    color rowBase = child ? DASH_PANEL_BASE : categoryRow ? dashboardMix(DASH_GROUP_BASE, categoryColor, 0.22) : DASH_GROUP_BASE
+    color rowBg = dashboardSurface(rowBase)
     string pad = "  "
     float deviation = ratio - target
     // Same relative-deviation formula and per-asset thresholds as PNLRebalance.
     // This dashboard includes equality at the threshold, per the requested rule.
     float relativeAdjustment = na(ratio) or na(target) or ratio == 0 ? na : math.abs((ratio - target) / ratio)
     bool aboveThreshold = child and not na(judgeRatio) and not na(relativeAdjustment) and relativeAdjustment >= judgeRatio
-    // 偏離欄只在超過再平衡門檻時改琥珀色，其餘白字；與再平衡欄的買賣提示同一規則。
-    color deviationColor = na(deviation) ? DASH_MUTED : aboveThreshold ? DASH_AMBER : DASH_TEXT
+    // 偏離熱度 0..1：個別資產為相對偏離 ÷ 門檻，分類列為偏離 ÷ 10 pp；滿格即達門檻。琥珀字壓在琥珀底上讀不到，文字固定白字。
+    float deviationHeat = 0.0
+    if not child
+        deviationHeat := math.min(math.abs(deviation) / 0.10, 1)
+    else if not na(judgeRatio) and not na(relativeAdjustment)
+        deviationHeat := judgeRatio > 0 ? math.min(relativeAdjustment / judgeRatio, 1) : 1
+    color deviationBg = na(deviation) ? rowBg : dashboardSurface(dashboardMix(rowBase, DASH_AMBER, deviationHeat * 0.55))
+    color deviationColor = na(deviation) ? DASH_MUTED : DASH_TEXT
+    bool pnlHeated = not na(pnlPercent) and pnlPercent != 0
+    color pnlBg = pnlHeated ? dashboardSurface(dashboardMix(rowBase, pnlPercent > 0 ? DASH_GREEN : DASH_RED, 0.12 + math.min(math.abs(pnlPercent) / 0.30, 1) * 0.45)) : rowBg
     float valueShown = dashboardBlankZero(value)
     float pnlShown = dashboardBlankZero(pnl)
     float realizedShown = dashboardBlankZero(realized)
-    dashboardText(dashboardColumn("asset"), row, (child ? "  " : "") + assetText, child ? DASH_MUTED : DASH_TEXT, rowBg, dashboardDetailFont(), text.align_left, holdingHint)
+    dashboardText(dashboardColumn("asset"), row, (child ? "  " : "") + assetText, child ? DASH_MUTED : categoryRow ? categoryColor : DASH_TEXT, rowBg, dashboardDetailFont(), text.align_left, holdingHint, bold = categoryRow)
     dashboardText(dashboardColumn("weight"), row, ratioText + pad, DASH_TEXT, rowBg, dashboardDetailFont(), text.align_right)
-    dashboardText(dashboardColumn("deviation"), row, dashboardDiff(deviation) + pad, deviationColor, rowBg, dashboardDetailFont(), text.align_right)
+    dashboardText(dashboardColumn("deviation"), row, dashboardDiff(deviation) + pad, deviationColor, deviationBg, dashboardDetailFont(), text.align_right)
     string valueHint = ""
     if DASHBOARD_STACKED_HOLDINGS
-        dashboardValueStacked(row, value, holding, holdingUnit, valueHint)
+        dashboardValueStacked(row, value, holding, holdingUnit, valueHint, rowBg)
     else
         dashboardText(dashboardColumn("value"), row, dashboardNumber(valueShown) + pad, DASH_TEXT, rowBg, dashboardDetailFont(), text.align_right, valueHint)
-    dashboardText(dashboardColumn("pnl"), row, dashboardPnlText(pnlShown, pnlPercent) + pad, dashboardPnlColor(pnlShown), rowBg, dashboardDetailFont(), text.align_right, pnlHint)
+    dashboardText(dashboardColumn("pnl"), row, dashboardPnlText(pnlShown, pnlPercent) + pad, dashboardPnlColor(pnlShown), pnlBg, dashboardDetailFont(), text.align_right, pnlHint)
     dashboardText(dashboardColumn("realized"), row, dashboardSigned(realizedShown) + pad, dashboardPnlColor(realizedShown), rowBg, dashboardDetailFont(), text.align_right)
     string actionText = dashboardActionText(rebalance, actionHint, child)
     // Keep only the funding / withdrawal instruction from the raw text; its amount, ratio and quantity are already on the row.
@@ -1392,9 +1156,13 @@ dashboardDetail(int row, string name, float ratio, float target, float value, fl
     dashboardText(0, row + dashboardDetailStride() - 1, "", DASH_LINE, DASH_LINE, 1, rowHeight = 0.15)
     row + dashboardDetailStride()
 
-dashboardMiniRow(int row, string title, string value, color foreground, string hint = "") =>
-    dashboardText(0, row, "  " + title, DASH_MUTED, DASH_PANEL, dashboardFont())
-    dashboardText(1, row, value + "  ", foreground, DASH_PANEL, dashboardFont(), text.align_right, hint)
+// 精簡監控偏離表的一列；rebalance 為調整到目標所需金額，正值代表要增加。
+type CompactCategory
+    string key
+    string name
+    float now
+    float target
+    float rebalance
 
 // Expand the preceding full-width divider into one blank line between groups.
 // Reuse its merged cell so detail indices and table bounds remain unchanged.
@@ -1404,113 +1172,160 @@ dashboardGroupGap(int nextRow) =>
 if barstate.islast
     bool compact = INPUT_DASHBOARD_MODE == "精簡監控"
     int cryptoCount = (IS_BTC_DISPLAY ? 1 : 0) + (IS_ETH_DISPLAY ? 1 : 0) + (IS_ADA_DISPLAY ? 1 : 0) + (IS_BNB_DISPLAY ? 1 : 0) + (IS_CRO_DISPLAY ? 1 : 0)
-    int detailCount = (INPUT_DISPLAY_CASH ? 1 + (INPUT_DISPLAY_CASH_DETAIL ? 2 : 0) : 0) + (INPUT_DISPLAY_TWSTOCK ? 1 + (IS_0050_DISPLAY ? 1 : 0) : 0) + (INPUT_DISPLAY_CRYPTO ? 1 + cryptoCount : 0)
+    int detailCount = (INPUT_DISPLAY_CASH ? 1 + (INPUT_DISPLAY_CASH_DETAIL ? 2 : 0) : 0) + (INPUT_DISPLAY_TWSTOCK ? 1 + (IS_0050_DISPLAY ? 1 : 0) : 0) + (INPUT_DISPLAY_USSTOCK ? 1 + (IS_MSTR_DISPLAY ? 1 : 0) : 0) + (INPUT_DISPLAY_CRYPTO ? 1 + cryptoCount : 0)
     int visibleRows = math.max(detailCount, 1)
     if na(displayTabel)
         dashboardValidateColumns()
         // Keep the table backing transparent so cell backgrounds do not stack alpha.
-        displayTabel := table.new(compact ? position.top_right : lib.getTablePosition(INPUT_DISPLAY_POSITION), compact ? 2 : 48, compact ? 12 : 16 + visibleRows * dashboardDetailStride(), bgcolor = color.new(DASH_BG, 100), frame_width = 0, border_width = 0)
+        displayTabel := table.new(compact ? position.top_right : lib.getTablePosition(INPUT_DISPLAY_POSITION), compact ? 3 : 48, compact ? 11 : 16 + visibleRows * dashboardDetailStride(), bgcolor = color.new(DASH_BG, 100), frame_width = 0, border_width = 0)
         if compact
-            for row = 0 to 11
-                for col = 0 to 1
+            for row = 0 to 10
+                for col = 0 to 2
                     table.cell(displayTabel, col, row, "", bgcolor = DASH_PANEL)
-            for row in array.from(0, 1, 2, 6, 10, 11)
-                dashboardSpan(0, 1, row)
+            for row in array.from(0, 2, 4, 10)
+                dashboardSpan(0, 2, row)
+            dashboardSpan(1, 2, 1)
+            dashboardSpan(1, 2, 3)
         else
             dashboardInitOverview(visibleRows)
 
+    string lastRecordDate = ""
+    float lastRecordPnl = na
+    if array.size(rdArray) > 0
+        RecordData lastRecord = array.get(rdArray, array.size(rdArray) - 1)
+        lastRecordDate := str.tostring(lastRecord.mMonth, "00") + "/" + str.tostring(lastRecord.mDay, "00")
+        lastRecordPnl := lastRecord.mNowTotal * twdEx
+    [pnlChange, pnlChangeColor] = dashboardPnlChange(speculationPNL, lastRecordPnl, allCost)
+    string debtShare = totalAssets > 0 ? dashboardRatio(math.abs(allDebt) / totalAssets) : "—"
+
     if compact
-        dashboardText(0, 0, "  資產總覽  ·  " + INPUT_DISPLAY_CURRENCY, DASH_BLUE, DASH_PANEL, dashboardFont())
+        int smallFont = math.max(9, dashboardFont() - 3)
+        dashboardText(0, 0, " 資產總覽 · " + INPUT_DISPLAY_CURRENCY, DASH_BLUE, DASH_PANEL, dashboardFont())
         string totalAssetsHint = dashboardTotalAssetsHint()
-        dashboardText(0, 1, "  總資產", DASH_MUTED, DASH_PANEL, dashboardFont(), hint = totalAssetsHint)
-        dashboardText(0, 2, " " + dashboardNumber(totalAssets), DASH_TEXT, DASH_PANEL, dashboardFont() + 10, hint = totalAssetsHint)
-        dashboardMiniRow(3, "績效損益", dashboardPerformanceText(speculationPNL, speculationPNLRatio, false), dashboardPnlColor(speculationPNL), "投資報酬率 " + dashboardRatio(speculationPNLRatio))
-        dashboardMiniRow(4, "可用現金", dashboardNumber(totalCash), DASH_AMBER, dashboardCashHint())
-        dashboardMiniRow(5, "總負債", dashboardNumber(allDebt), DASH_DEBT, dashboardDebtHint())
-        dashboardText(0, 6, "", DASH_LINE, DASH_LINE, 1, rowHeight = 0.2)
-        dashboardMiniRow(7, "現金占比", dashboardRatio(cashRatioNow), DASH_BLUE)
-        dashboardMiniRow(8, "台股占比", dashboardRatio(twStocksRatioNow), DASH_GREEN)
-        dashboardMiniRow(9, "加密占比", dashboardRatio(cryptoRatioNow), DASH_AMBER)
-        bool validRatios = not na(cashRatioNow) and not na(twStocksRatioNow) and not na(cryptoRatioNow) and totalAssets > 0
-        float greatest = cashDiffRatio
-        string greatestName = "現金"
-        if math.abs(twStockDiffRatio) > math.abs(greatest)
-            greatest := twStockDiffRatio
-            greatestName := "台股"
-        if math.abs(cryptoDiffRatio) > math.abs(greatest)
-            greatest := cryptoDiffRatio
-            greatestName := "加密貨幣"
-        string notice = not validRatios ? "配置資料不足" : math.abs(greatest) > 0.10 ? greatestName + " 偏離目標 " + dashboardDiff(greatest) : "配置接近目標"
-        dashboardText(0, 10, "  " + notice + "  ", DASH_AMBER, DASH_NOTICE, dashboardFont(), text.align_center)
-        dashboardText(0, 11, currentDate + "  " + currentTime + "  Taipei", DASH_MUTED, DASH_PANEL, math.max(9, dashboardFont() - 3), text.align_center)
+        dashboardText(0, 1, " 總資產", DASH_MUTED, DASH_PANEL, dashboardFont(), hint = totalAssetsHint)
+        dashboardText(1, 1, dashboardNumber(totalAssets) + " ", DASH_TEXT, DASH_PANEL, dashboardFont() + 10, text.align_right, totalAssetsHint)
+        dashboardText(0, 2, "淨資產 " + dashboardNumber(totalAssets + allDebt) + " · 負債比 " + debtShare + " ", DASH_MUTED, DASH_PANEL, smallFont, text.align_right, dashboardDebtHint())
+        dashboardText(0, 3, " 績效損益", DASH_MUTED, DASH_PANEL, dashboardFont())
+        dashboardText(1, 3, dashboardPerformanceText(speculationPNL, speculationPNLRatio, false) + " ", dashboardPnlColor(speculationPNL), DASH_PANEL, dashboardFont(), text.align_right)
+        dashboardText(0, 4, "", DASH_LINE, DASH_LINE, 1, rowHeight = 0.2)
+        int headerFont = math.max(9, dashboardFont() - 2)
+        dashboardText(0, 5, " 類別", DASH_MUTED, DASH_BG, headerFont)
+        dashboardText(1, 5, "目前 / 目標 ", DASH_MUTED, DASH_BG, headerFont, text.align_right)
+        dashboardText(2, 5, "偏離 ", DASH_MUTED, DASH_BG, headerFont, text.align_right, "目前占比 − 目標占比（百分點），依偏離大小排序\n琥珀底色越深偏離越大，10 pp 即最深")
+        array<CompactCategory> categories = array.from(
+         CompactCategory.new("cash", "現金", cashRatioNow, cashRatio, cashRebalance),
+         CompactCategory.new("tw", "台股", twStocksRatioNow, twStocksRatio, stockRebalance),
+         CompactCategory.new("us", "美股", usStocksRatioNow, usStocksRatio, usStockRebalance),
+         CompactCategory.new("crypto", "加密", cryptoRatioNow, cryptoRatio, cryptoRebalance))
+        array<float> deviationSizes = array.new_float()
+        for item in categories
+            array.push(deviationSizes, na(item.now) ? 0 : math.abs(item.now - item.target))
+        array<int> rank = array.sort_indices(deviationSizes, order.descending)
+        string sells = ""
+        string buys = ""
+        for [slot, idx] in rank
+            CompactCategory item = array.get(categories, idx)
+            float deviation = item.now - item.target
+            float heat = na(deviation) ? 0 : math.min(math.abs(deviation) / 0.10, 1)
+            color deviationBg = na(deviation) ? DASH_PANEL : dashboardSurface(dashboardMix(DASH_PANEL_BASE, DASH_AMBER, heat * 0.55))
+            int row = 6 + slot
+            dashboardText(0, row, " " + item.name, dashboardCategoryColor(item.key), DASH_PANEL, dashboardFont(), bold = true)
+            dashboardText(1, row, dashboardRatio(item.now) + " / " + dashboardRatio(item.target) + " ", DASH_TEXT, DASH_PANEL, dashboardFont(), text.align_right)
+            dashboardText(2, row, dashboardDiff(deviation) + " ", na(deviation) ? DASH_MUTED : DASH_TEXT, deviationBg, dashboardFont(), text.align_right)
+            // 1 pp 以內的類別不列入動作，避免提示列塞滿零碎調整。
+            if not na(deviation) and math.abs(deviation) >= 0.01
+                string amount = INPUT_PRIVACY ? str.tostring(math.abs(deviation) * 100, "0.0") + " pp" : dashboardNumber(math.abs(item.rebalance))
+                if deviation > 0
+                    sells += (sells == "" ? "" : "、") + item.name + (INPUT_PRIVACY ? " 減碼 " : " 減碼約 ") + amount
+                else
+                    buys += (buys == "" ? "" : "、") + item.name + " +" + amount
+        bool validRatios = not na(cashRatioNow) and not na(twStocksRatioNow) and not na(usStocksRatioNow) and not na(cryptoRatioNow) and totalAssets > 0
+        bool needsRebalance = validRatios and array.get(deviationSizes, array.first(rank)) > 0.10
+        string notice = not validRatios ? "配置資料不足" : needsRebalance ? "ⓘ 再平衡建議" : "配置接近目標"
+        string adviceHint = not needsRebalance ? "" : sells == "" ? buys : buys == "" ? sells : sells + "\n→ " + buys
+        dashboardText(0, 10, notice, DASH_AMBER, DASH_NOTICE, dashboardFont(), text.align_center, adviceHint)
     else
         dashboardText(0, 0, "  資產總覽", DASH_BLUE, DASH_BG, dashboardFont())
         // 右上：顯示幣別與換算匯率（參數）；左下：資料時間與最近損益紀錄日期（時效）。
         string usdTwdText = na(pUsd_Twd) ? "—" : str.tostring(pUsd_Twd, "0.00")
         dashboardText(32, 0, INPUT_DISPLAY_CURRENCY + " · USD/TWD " + usdTwdText + "  ", DASH_MUTED, DASH_BG, dashboardFont(), text.align_right, "表格中所有美金資產依此匯率換算")
         table.cell_set_height(displayTabel, 0, 1, 1.2)
+        int holdingCount = 0
+        for held in array.from(MY_0050_POSITION, MY_MSTR_POSITION, MY_BTC_POSITION, MY_ETH_POSITION, MY_ADA_POSITION, MY_BNB_POSITION, MY_CRO_POSITION)
+            if held > 0
+                holdingCount += 1
         // 摘要卡標題統一帶 emoji；績效損益沿用 ratioStateJudge 依既有績效比例動態產生，數值行只留金額與百分比。
         string performanceEmoji = dashboardPnlEmoji(speculationPNLRatio)
-        dashboardCard(0, "💰 總資產", dashboardNumber(totalAssets), "", DASH_BLUE, DASH_TEXT, dashboardTotalAssetsHint())
-        dashboardCard(1, (performanceEmoji == "" ? "" : performanceEmoji + " ") + "績效損益", dashboardPerformanceText(speculationPNL, speculationPNLRatio, false), "", DASH_GREEN, dashboardPnlColor(speculationPNL))
-        dashboardCard(2, "💵 可用現金", dashboardNumber(totalCash), "", DASH_AMBER, DASH_AMBER, dashboardCashHint())
-        dashboardCard(3, "💳 總負債", dashboardNumber(allDebt), "", DASH_DEBT, DASH_DEBT, dashboardDebtHint())
+        dashboardCard(0, "💰 總資產", dashboardNumber(totalAssets), str.tostring(holdingCount) + " 檔持倉 · 4 類資產", DASH_MUTED, DASH_BLUE, DASH_TEXT, dashboardTotalAssetsHint())
+        dashboardCard(1, (performanceEmoji == "" ? "" : performanceEmoji + " ") + "績效損益", dashboardPerformanceText(speculationPNL, speculationPNLRatio, false), pnlChange, pnlChangeColor, DASH_GREEN, dashboardPnlColor(speculationPNL), subtitleLead = pnlChange == "" ? "" : "較 " + lastRecordDate + " 紀錄")
+        dashboardCard(2, "💵 可用現金", dashboardNumber(totalCash), "距目標 " + dashboardDiff(cashRatioNow - cashRatio), DASH_MUTED, DASH_AMBER, DASH_AMBER, dashboardCashHint())
+        dashboardCard(3, "💳 總負債", dashboardNumber(allDebt), "占總資產 " + debtShare, DASH_MUTED, DASH_DEBT, DASH_DEBT, dashboardDebtHint())
         table.cell_set_height(displayTabel, 0, 6, 1.8)
         dashboardText(0, 7, "  資產配置", DASH_TEXT, DASH_PANEL, dashboardFont())
         dashboardText(32, 7, "目前占比 / 總資產  ", DASH_MUTED, DASH_PANEL, math.max(9, dashboardFont() - 2), text.align_right)
-        bool barValid = totalAssets > 0 and not na(cashRatioNow) and not na(twStocksRatioNow) and not na(cryptoRatioNow) and cashRatioNow >= 0 and twStocksRatioNow >= 0 and cryptoRatioNow >= 0
+        bool barValid = totalAssets > 0 and not na(cashRatioNow) and not na(twStocksRatioNow) and not na(usStocksRatioNow) and not na(cryptoRatioNow) and cashRatioNow >= 0 and twStocksRatioNow >= 0 and usStocksRatioNow >= 0 and cryptoRatioNow >= 0
         int cashCells = barValid ? int(math.round(cashRatioNow * 48)) : 0
         int stockEnd = barValid ? int(math.round((cashRatioNow + twStocksRatioNow) * 48)) : 0
+        int usStockEnd = barValid ? int(math.round((cashRatioNow + twStocksRatioNow + usStocksRatioNow) * 48)) : 0
         for col = 0 to 47
-            color fillColor = not barValid ? DASH_LINE : col < cashCells ? DASH_BLUE : col < stockEnd ? DASH_GREEN : DASH_AMBER
+            color fillColor = not barValid ? DASH_LINE : dashboardCategoryColor(col < cashCells ? "cash" : col < stockEnd ? "tw" : col < usStockEnd ? "us" : "crypto")
             table.cell_set_bgcolor(displayTabel, col, 8, fillColor)
         // 目標配置細條：對照上方目前占比，顏色較淡。
         int targetCashCells = int(math.round(cashRatio * 48))
         int targetStockEnd = int(math.round((cashRatio + twStocksRatio) * 48))
+        int targetUsStockEnd = int(math.round((cashRatio + twStocksRatio + usStocksRatio) * 48))
         for col = 0 to 47
-            color targetColor = col < targetCashCells ? color.new(DASH_BLUE, 60) : col < targetStockEnd ? color.new(DASH_GREEN, 60) : color.new(DASH_AMBER, 60)
+            color targetColor = color.new(dashboardCategoryColor(col < targetCashCells ? "cash" : col < targetStockEnd ? "tw" : col < targetUsStockEnd ? "us" : "crypto"), 60)
             table.cell_set_bgcolor(displayTabel, col, 9, targetColor)
-        string allocationHint = "上方粗條：目前占比\n下方細條：目標配置（現金 " + dashboardRatio(cashRatio) + " / 台股 " + dashboardRatio(twStocksRatio) + " / 加密資產 " + dashboardRatio(cryptoRatio) + "）"
-        dashboardText(0, 10, "  現金 " + dashboardRatio(cashRatioNow), DASH_BLUE, DASH_PANEL, dashboardFont(), hint = allocationHint)
-        dashboardText(16, 10, "台股 " + dashboardRatio(twStocksRatioNow), DASH_GREEN, DASH_PANEL, dashboardFont(), text.align_center, allocationHint)
-        dashboardText(32, 10, "加密資產 " + dashboardRatio(cryptoRatioNow) + "  ", DASH_AMBER, DASH_PANEL, dashboardFont(), text.align_right, allocationHint)
+        string allocationHint = "上方粗條：目前占比\n下方細條：目標配置（現金 " + dashboardRatio(cashRatio) + " / 台股 " + dashboardRatio(twStocksRatio) + " / 美股 " + dashboardRatio(usStocksRatio) + " / 加密資產 " + dashboardRatio(cryptoRatio) + "）"
+        dashboardText(0, 10, "  現金 " + dashboardRatio(cashRatioNow), dashboardCategoryColor("cash"), DASH_PANEL, dashboardFont(), hint = allocationHint)
+        dashboardText(12, 10, "台股 " + dashboardRatio(twStocksRatioNow), dashboardCategoryColor("tw"), DASH_PANEL, dashboardFont(), text.align_center, allocationHint)
+        dashboardText(24, 10, "美股 " + dashboardRatio(usStocksRatioNow), dashboardCategoryColor("us"), DASH_PANEL, dashboardFont(), text.align_center, allocationHint)
+        dashboardText(36, 10, "加密資產 " + dashboardRatio(cryptoRatioNow) + "  ", dashboardCategoryColor("crypto"), DASH_PANEL, dashboardFont(), text.align_right, allocationHint)
         table.cell_set_height(displayTabel, 0, 11, 1.8)
         for spec in DASHBOARD_COLUMNS
             string header = INPUT_DISPLAY_TITLE ? spec.title : ""
             string headerAlign = spec.key == "asset" ? text.align_left : dashboardNumericColumn(spec.key) ? text.align_right : text.align_center
-            string headerHint = spec.key == "rebalance" ? "滑過各列查看再平衡金額與入金提示" : spec.key == "pnl" ? "滑過各列查看持倉報酬率" : spec.key == "deviation" ? "當前占比 − 目標占比（百分點）\n琥珀色：已達再平衡門檻" : ""
+            string headerHint = spec.key == "rebalance" ? "滑過各列查看再平衡金額與入金提示" : spec.key == "pnl" ? "滑過各列查看持倉報酬率" : spec.key == "deviation" ? "當前占比 − 目標占比（百分點）\n琥珀底色越深越接近再平衡門檻，最深即已達門檻\n個別資產：相對偏離 ÷ 門檻；分類列：偏離 ÷ 10 pp" : ""
             // 表頭：字級比明細小 2 級、底色用較深的 DASH_BG，與下方分類列的亮底形成層次。
             dashboardText(dashboardColumn(spec.key), 12, header + (dashboardNumericColumn(spec.key) ? "  " : ""), DASH_MUTED, DASH_BG, math.max(9, dashboardDetailFont() - 2), headerAlign, headerHint)
         dashboardText(0, 13, "", DASH_LINE, DASH_LINE, 1, rowHeight = 0.15)
         int nextRow = 14
         if INPUT_DISPLAY_CASH
-            nextRow := dashboardDetail(nextRow, "現金", cashRatioNow, cashRatio, totalCash, na, na, cashRebalance, na, cashDiffText)
+            nextRow := dashboardDetail(nextRow, "cash", "現金", cashRatioNow, cashRatio, totalCash, na, na, cashRebalance, na)
             if INPUT_DISPLAY_CASH_DETAIL
-                nextRow := dashboardDetail(nextRow, "台幣", cashTwdRatioNow, na, totalCashTwd, na, na, na, na, child = true)
-                nextRow := dashboardDetail(nextRow, "美金", cashUsdRatioNow, na, totalCashUsd, na, na, na, na, child = true)
+                nextRow := dashboardDetail(nextRow, "cash", "台幣", cashTwdRatioNow, na, totalCashTwd, na, na, na, na, child = true)
+                nextRow := dashboardDetail(nextRow, "cash", "美金", cashUsdRatioNow, na, totalCashUsd, na, na, na, na, child = true)
         if INPUT_DISPLAY_TWSTOCK
             if INPUT_DISPLAY_CASH
                 dashboardGroupGap(nextRow)
             // Existing per-asset unrealized PNL, distinct from the summary's speculationPNL.
-            nextRow := dashboardDetail(nextRow, "台股", twStocksRatioNow, twStocksRatio, totalStocksAssets, pnl0050, na, stockRebalance, na, twStockPNLText)
+            nextRow := dashboardDetail(nextRow, "tw", "台股", twStocksRatioNow, twStocksRatio, totalStocksAssets, pnl0050, pnlPercent0050, stockRebalance, na, twStockPNLText)
             if IS_0050_DISPLAY
                 float stockRealized = (_0050_INCOME - (_0050_COST - INPUT_0050_COST)) * twdEx
-                nextRow := dashboardDetail(nextRow, "0050", now0050Ratio, _0050Ratio / 100, remain0050, pnl0050, pnlPercent0050, _0050RebalanceValue, stockRealized, _0050RebalanceText, true, INPUT_STOCK_JUDGE_RATIO / 100, MY_0050_POSITION, "股")
-        if INPUT_DISPLAY_CRYPTO
+                nextRow := dashboardDetail(nextRow, "tw", "0050", now0050Ratio, _0050Ratio / 100, remain0050, pnl0050, pnlPercent0050, _0050RebalanceValue, stockRealized, _0050RebalanceText, true, INPUT_STOCK_JUDGE_RATIO / 100, MY_0050_POSITION, "股")
+        if INPUT_DISPLAY_USSTOCK
             if INPUT_DISPLAY_CASH or INPUT_DISPLAY_TWSTOCK
+                dashboardGroupGap(nextRow)
+            nextRow := dashboardDetail(nextRow, "us", "美股", usStocksRatioNow, usStocksRatio, totalUsStocksAssets, pnlMSTR, pnlPercentMSTR, usStockRebalance, na, usStockPNLText)
+            if IS_MSTR_DISPLAY
+                float mstrRealized = (MSTR_INCOME - (MSTR_COST - INPUT_MSTR_COST)) * usdEx
+                nextRow := dashboardDetail(nextRow, "us", "MSTR", nowMSTRRatio, mstrRatio / 100, remainMSTR, pnlMSTR, pnlPercentMSTR, mstrRebalanceValue, mstrRealized, mstrRebalanceText, true, INPUT_STOCK_JUDGE_RATIO / 100, MY_MSTR_POSITION, "股")
+        if INPUT_DISPLAY_CRYPTO
+            if INPUT_DISPLAY_CASH or INPUT_DISPLAY_TWSTOCK or INPUT_DISPLAY_USSTOCK
                 dashboardGroupGap(nextRow)
             float cryptoHoldingPnl = pnlBTC + pnlETH + pnlADA + pnlBNB + pnlCRO
             // 加密資產持倉報酬率：五種主要幣的持倉損益 / 其持倉成本（目前市值 − 持倉損益），與各幣 pnlPercent 同一口徑。
             float cryptoHoldingValue = remainBTC + remainETH + remainADA + remainBNB + remainCRO
             float cryptoHoldingCost = cryptoHoldingValue - cryptoHoldingPnl
             float cryptoHoldingPnlPercent = cryptoHoldingCost > 0 ? cryptoHoldingPnl / cryptoHoldingCost : na
-            nextRow := dashboardDetail(nextRow, "加密資產", cryptoRatioNow, cryptoRatio, totalCryptoAssets, cryptoHoldingPnl, cryptoHoldingPnlPercent, cryptoRebalance, na, cryptoPNLText)
+            nextRow := dashboardDetail(nextRow, "crypto", "加密資產", cryptoRatioNow, cryptoRatio, totalCryptoAssets, cryptoHoldingPnl, cryptoHoldingPnlPercent, cryptoRebalance, na, cryptoPNLText)
             array<CryptoAssetData> cryptoAssets = collectCryptoAssets(
-             remainBTC, pnlBTC, pnlPercentBTC, nowBTCRatio, btcRebalaneText, btcDiffRatio, titleBTCRatio,
-             remainETH, pnlETH, pnlPercentETH, nowETHRatio, ethRebalaneText, ethDiffRatio, titleETHRatio,
-             remainADA, pnlADA, pnlPercentADA, nowADARatio, adaRebalaneText, adaDiffRatio, titleADARatio,
-             remainBNB, pnlBNB, pnlPercentBNB, nowBNBRatio, bnbRebalaneText, bnbDiffRatio, titleBNBRatio,
-             remainCRO, pnlCRO, pnlPercentCRO, nowCRORatio, croRebalaneText, croDiffRatio, titleCRORatio)
+             remainBTC, pnlBTC, pnlPercentBTC, nowBTCRatio, btcRebalaneText,
+             remainETH, pnlETH, pnlPercentETH, nowETHRatio, ethRebalaneText,
+             remainADA, pnlADA, pnlPercentADA, nowADARatio, adaRebalaneText,
+             remainBNB, pnlBNB, pnlPercentBNB, nowBNBRatio, bnbRebalaneText,
+             remainCRO, pnlCRO, pnlPercentCRO, nowCRORatio, croRebalaneText)
             sortedAssets = sortAssetsByRemain(cryptoAssets)
             for asset in sortedAssets
                 string name = str.replace_all(str.replace_all(str.replace_all(asset.assetName, "₿", ""), "⟠", ""), "\t", "")
@@ -1533,15 +1348,12 @@ if barstate.islast
                     "BNB" => MY_BNB_POSITION
                     => MY_CRO_POSITION
                 float realized = (asset.income - (asset.cost - asset.inputCost)) * usdEx
-                nextRow := dashboardDetail(nextRow, name, asset.nowRatio, targetRatio, asset.remain, asset.pnl, asset.pnlPercent, amount, realized, asset.rebalanceText, true, asset.judgeRatio, holding, name)
+                nextRow := dashboardDetail(nextRow, "crypto", name, asset.nowRatio, targetRatio, asset.remain, asset.pnl, asset.pnlPercent, amount, realized, asset.rebalanceText, true, asset.judgeRatio, holding, name)
         if detailCount == 0
-            nextRow := dashboardDetail(nextRow, "未顯示明細", na, na, na, na, na, na, na)
+            nextRow := dashboardDetail(nextRow, "", "未顯示明細", na, na, na, na, na, na, na)
         int footerRow = 15 + visibleRows * dashboardDetailStride()
         table.cell_set_height(displayTabel, 0, footerRow - 1, 1)
-        string lastRecordText = ""
-        if array.size(rdArray) > 0
-            RecordData lastRecord = array.get(rdArray, array.size(rdArray) - 1)
-            lastRecordText = " · 最近損益紀錄 " + str.tostring(lastRecord.mMonth, "00") + "/" + str.tostring(lastRecord.mDay, "00")
+        string lastRecordText = lastRecordDate == "" ? "" : " · 最近損益紀錄 " + lastRecordDate
         dashboardText(0, footerRow, "  更新 " + currentDate + " " + currentTime + " Taipei" + lastRecordText, DASH_MUTED, DASH_BG, math.max(9, dashboardFont() - 3), hint = "更新：即時價格時間\n最近損益紀錄：走勢圖最後一筆資料日期", rowHeight = dashboardFont() * 0.2)
     if DEBUG
         getCurrentSymbol(speculationPNL)
@@ -1591,8 +1403,9 @@ if INPUT_SMOOTHING_ENABLED and not na(interpolatedVariation)
 else
     smoothedVariation := na
 
-if INPUT_DISPLAY_ASSETS_CHART
-    // 初始化歷史數據（測試用數據，僅在 rdArray 為空時執行）
+// 損益歷史不綁走勢圖開關：頁尾的「最近損益紀錄」在圖關閉時也要能讀到最後一筆。
+// 下一行是 update_pnl_history.py 的錨點，縮排與文字不可改。
+if barstate.isfirst
     if array.size(rdArray) == 0
         array.push(rdArray, newData(2022, 5, 28, 5161))
         array.push(rdArray, newData(2022, 6, 1, 7161))
@@ -1755,18 +1568,25 @@ if INPUT_DISPLAY_ASSETS_CHART
         array.push(rdArray, newData(2026, 9, 14, -148579)) //-4.45%
         array.push(rdArray, newData(2026, 9, 21, 129655)) //3.88%
         array.push(rdArray, newData(2026, 9, 28, 42703)) //1.40%
+        array.push(rdArray, newData(2026, 10, 5, 167976)) //5.03%
+        array.push(rdArray, newData(2026, 10, 19, -53884)) //-1.71%
+        array.push(rdArray, newData(2026, 11, 2, -130338)) //-4.05%
+        array.push(rdArray, newData(2026, 11, 9, -213147)) //-6.62%
+        array.push(rdArray, newData(2026, 11, 16, -495376)) //-14.82%
+        array.push(rdArray, newData(2026, 11, 23, -639775)) //-19.14%
 
 // 選擇要繪製的值（平滑化或原始值）
 plotValue = INPUT_SMOOTHING_ENABLED and not na(smoothedVariation) ? smoothedVariation : (not na(interpolatedVariation) ? interpolatedVariation : recordAssetsVariation)
 
 // 走勢圖：線條用面板色票，面積由線往 0 軸淡出，0 軸為細虛線
+// rdArray 紀錄一律是台幣，乘上 twdEx 才是顯示貨幣；allCost 已是顯示貨幣。
 // 隱藏敏感數字時改以「損益 ÷ 成本」的百分比繪製，價格軸刻度不再露出金額。
 var float chartScale = 1.0
 if INPUT_PRIVACY
     if not na(allCost) and allCost > 0
-        chartScale := 100.0 / allCost
+        chartScale := 100.0 * twdEx / allCost
 else
-    chartScale := 1.0
+    chartScale := twdEx
 float plotSeries = plotValue * chartScale
 bool chartVisible = INPUT_DISPLAY_ASSETS_CHART and INPUT_DASHBOARD_MODE != "精簡監控"
 bool chartPositive = plotValue >= 0
@@ -1808,7 +1628,8 @@ hline(
 
 // 歷史最高 / 最低損益紀錄標籤（以原始紀錄值與命中的 K 棒定位）
 chartLabelText(string prefix, float value, int labelTime) =>
-    string amount = INPUT_PRIVACY ? str.tostring(math.abs(value * chartScale), "0.0") + "%" : str.tostring(math.abs(value), "#,##0")
+    float scaled = math.abs(value * chartScale)
+    string amount = INPUT_PRIVACY ? str.tostring(scaled, "0.0") + "%" : str.tostring(scaled, "#,##0")
     prefix + " " + (value >= 0 ? "+" : "-") + amount + "\n" + str.format_time(labelTime, "yyyy/MM/dd", "Asia/Taipei")
 
 if barstate.islast
@@ -1833,9 +1654,3 @@ if barstate.islast
     else if not na(chartLowLabel)
         label.delete(chartLowLabel)
         chartLowLabel := na
-
-// getDebugValue(str.format_time(timenow, "yyyy/MM/dd HH:mm:ss", "Asia/Taipei") )
-
-// 粗略統計
-// 幣安 + OKX + 派網 + bybit + crypto.com  + coolWallet
-// 8862 + 23173 + 6119 + 752 + 5936 + 8593 = 53435
