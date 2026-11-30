@@ -12,14 +12,35 @@ Standardize how grid parameters are discussed, questioned, and recorded for each
 - `grid parameters`
 
 ## Default Intake
-If the user only gives an asset such as `/網格參數 BTC`, ask:
+Required inputs are the asset symbol and the setup context.
+
+If the user only says `/網格參數` without a symbol, ask exactly:
+
+1. `asset symbol=?`
+2. `setup context=? (止跌盤整 / 一般盤整 / 其他)`
+
+If the user only gives an asset such as `/網格參數 BTC`, ask exactly:
 
 1. `timeframe=?`
 2. `前低=?`
 3. `目標價=?`
 4. `手續費率=?`
 
-If the user provides `前低` and `目標價` but not `timeframe`, ask for timeframe before calculating.
+If the user provides `前低` and `目標價` but not `timeframe`, ask for timeframe before calculating. Always clarify the timeframe, because ATR depends on it.
+
+## Discussion Rules
+- Treat the user's described market structure as the first-class assumption for parameter discussion.
+- When the user has not provided enough information to estimate a range, ask follow-up questions instead of inventing precise upper and lower bounds.
+- If `ATR(14)` is not provided by the user, fetch recent OHLC data and calculate the latest ATR(14) before proposing the range.
+- Prefer volatility-aware language such as `ATR`, recent swing high/low, consolidation range, and prior resistance/support when explaining the bounds.
+- Do not treat a grid-parameter request as a holdings or pnl sync request unless the user explicitly asks for both.
+
+## Fee Evaluation
+Include the user-provided fee rate in the evaluation. When evaluating spacing, calculate:
+
+- spacing percent range versus lower bound, reference price, and upper bound
+- round-trip fee percent = `2 * fee_rate_percent`
+- net spacing percent range = `spacing percent range - round-trip fee percent`
 
 ## Parameter Fields
 Each grid setup should define these fields:
@@ -72,7 +93,16 @@ When proposing a setup, keep the answer in this structure:
 8. Stop condition
 
 ## Recording
-Use `ASSET_TEMPLATE.md` to create or update asset-specific notes when needed.
+Use `ASSET_TEMPLATE.md` to create or update asset-specific notes when needed. Record reusable parameter systems and notes under `grid/`.
+
+## Summary
+When finishing a grid-parameter discussion, summarize:
+
+- asset symbol
+- setup context
+- whether enough inputs were provided
+- which parameter fields are still missing
+- where the parameter system is recorded under `grid/`
 
 ## Local Command
 Use this command to calculate the current default range:
