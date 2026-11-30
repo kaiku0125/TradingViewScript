@@ -1,5 +1,7 @@
 # PNLRebalance Dashboard 規劃
 
+狀態：已完成。這是 2026 年 9 月規劃 Pine 儀表板時的計畫，留作設計取捨的紀錄；文中提到的舊表格已經移除。儀表板現在的行為以 `docs/dashboard-spec.md` 為準。
+
 ## 目標
 
 將現有的 `PNLRebalance` 表格改為兩種可在指標設定切換的畫面：
