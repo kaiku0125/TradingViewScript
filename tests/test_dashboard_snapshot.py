@@ -63,6 +63,23 @@ class PortfolioFromSourceTest(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(list(result.dashboard.assets), [asset.symbol for asset in calc.ASSETS])
 
+    def test_sold_out_0050_adds_its_realized_gain_to_the_pnl(self) -> None:
+        def pnl(cost: str, income: str) -> float:
+            content = PNL_CONTENT
+            for name, expression in (
+                ("_0050_POSITION_BOUGHT", "3400"),
+                ("_0050_COST", cost),
+                ("_0050_POSITION_SOLD", "3400"),
+                ("_0050_INCOME", income),
+            ):
+                content, count = re.subn(
+                    rf"^(\s*var float {name} = )[^/\n]*", rf"\g<1>{expression} ", content, flags=re.MULTILINE
+                )
+                self.assertEqual(count, 1, name)
+            return calc.compute(snapshot.portfolio_from_source(source.parse_source(content)), PRICES).pnl
+
+        self.assertAlmostEqual(pnl("241959", "344242") - pnl("0", "0"), 344242 - 241959)
+
     def test_same_numbers_as_the_pre_migration_weekly_sync(self) -> None:
         content = with_blocks(pinned_template(), SUMMATION_PAYLOAD)
 

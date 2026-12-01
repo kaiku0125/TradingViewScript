@@ -93,7 +93,9 @@ class FormulaTest(unittest.TestCase):
 
     def test_0050_totals_come_from_its_constants(self) -> None:
         self.assertEqual(self.data.assets["0050"], source.AssetTotals(1000.0, 57780.0, 200.0, 9000.0))
-        self.assertEqual(self.data.all_stocks_cost_twd, 57780.0)
+
+    def test_stock_cost_is_what_went_in_minus_what_came_out(self) -> None:
+        self.assertEqual(self.data.all_stocks_cost_twd, 57780.0 - 9000.0)
 
     def test_empty_us_block_is_a_zero_mstr_position(self) -> None:
         self.assertEqual(self.data.assets["MSTR"], source.AssetTotals(0.0, 0.0, 0.0, 0.0))
