@@ -29,3 +29,4 @@
 | 計畫 | 狀態 |
 |---|---|
 | `pine-dashboard/` | 已完成。寫於這套格式之前，只有一份 README |
+| `web-dashboard/` | 進行中 |

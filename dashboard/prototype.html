@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資產總覽（原型）</title>
+<!--
+  原型：四種版面，用 ?variant=E|A|B|C|D，E 是從另外四版聚合出來的 切換，底部浮動列或鍵盤左右鍵也能切。
+  數字是寫死的快照，沒有測試。選定版面後這個檔會被 dashboard/static/ 取代並刪除。
+-->
+<style>
+:root {
+  --bg: #0D1119; --panel: #151C28; --group: #1C2534; --notice: #29251E; --line: #293446;
+  --text: #E5EBF5; --muted: #93A3BA;
+  --green: #5CDDBA; --red: #FF8294; --blue: #82ADFF; --amber: #EABF73; --violet: #B79CFF; --debt: #D9949A;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums;
+  font: 15px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+#root { padding-bottom: 90px; }
+table { width: 100%; border-collapse: collapse; }
+svg { display: block; width: 100%; height: auto; }
+.muted { color: var(--muted); } .gain { color: var(--green); } .loss { color: var(--red); }
+.snapshot { background: var(--notice); color: var(--amber); border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 400; }
+
+/* 切換列：不屬於任何一版設計 */
+#switcher { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 99; display: flex; align-items: center; gap: 4px;
+  background: #fff; color: #111; border-radius: 999px; padding: 6px 8px; box-shadow: 0 6px 24px rgba(0,0,0,.55); font: 600 14px/1 -apple-system, "PingFang TC", sans-serif; }
+#switcher button { border: 0; background: #111; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+#switcher span { padding: 0 14px; min-width: 250px; text-align: center; }
+
+/* ---------- A 總覽卡片 ---------- */
+.vA { max-width: 1120px; margin: 0 auto; padding: 24px 20px 0; }
+.vA header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+.vA h1 { font-size: 20px; margin: 0; font-weight: 600; }
+.vA h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 28px 0 10px; letter-spacing: .04em; }
+.vA .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.vA .card { border-top: 3px solid var(--accent); border-radius: 0 0 6px 6px; padding: 14px 16px 12px; background: color-mix(in srgb, var(--panel) 74%, var(--accent)); }
+.vA .card .title { font-weight: 700; font-size: 14px; }
+.vA .card .value { font-size: 26px; font-weight: 600; margin: 4px 0 2px; white-space: nowrap; }
+.vA .card .value small { font-size: 15px; font-weight: 500; margin-left: 6px; }
+.vA .card .sub { color: var(--muted); font-size: 13px; }
+.vA .top { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-top: 12px; }
+.vA .panel { background: var(--panel); border-radius: 6px; padding: 4px 0; }
+.vA .notice { background: var(--notice); border-radius: 6px; padding: 14px 16px; }
+.vA .notice .title { font-weight: 700; margin-bottom: 6px; }
+.vA .notice ul { margin: 0; padding: 0; list-style: none; }
+.vA th { color: var(--muted); font-size: 12px; font-weight: 500; text-align: right; padding: 8px 14px; background: var(--bg); }
+.vA td { text-align: right; padding: 9px 14px; border-top: 1px solid var(--line); white-space: nowrap; }
+.vA th:first-child, .vA td:first-child { text-align: left; }
+.vA th.c, .vA td.c { text-align: center; }
+.vA td .qty, .vA td .pct { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.vA tr.cat td { font-weight: 600; }
+.vA tr.child td:first-child { padding-left: 30px; color: var(--muted); }
+.vA .act-hot { color: var(--amber); font-weight: 600; } .vA .act-cold { color: var(--muted); }
+.vA .strip { display: flex; height: 16px; border-radius: 3px; overflow: hidden; }
+.vA .strip.target { height: 6px; margin-top: 3px; opacity: .4; }
+.vA .strip-labels { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 8px; font-size: 13px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.vA .chart { background: var(--panel); border-radius: 6px; padding: 12px 8px 4px; }
+.vA footer { margin-top: 20px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; }
+
+/* ---------- B 交易終端 ---------- */
+body.bB { background: #000; }
+.vB { font: 12.5px/1.45 "SF Mono", Menlo, Consolas, "PingFang TC", monospace; color: #D8D8D8; padding: 6px; display: grid; gap: 6px;
+  grid-template-columns: 250px 1fr 290px; grid-template-areas: "tape tape tape" "acct pos alloc" "acct chart alerts"; }
+.vB .pane { border: 1px solid #2A2A2A; background: #0A0A0A; min-width: 0; }
+.vB .pane > h3 { margin: 0; padding: 3px 8px; font: inherit; font-weight: 700; background: #1B1B1B; color: #FFB000; letter-spacing: .08em; display: flex; justify-content: space-between; }
+.vB .tape { grid-area: tape; display: flex; flex-wrap: wrap; border: 1px solid #2A2A2A; background: #0A0A0A; }
+.vB .tape div { padding: 5px 14px; border-right: 1px solid #2A2A2A; white-space: nowrap; }
+.vB .tape b { color: #FFB000; margin-right: 8px; }
+.vB .kv { display: flex; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid #161616; }
+.vB .kv span:first-child { color: #8A8A8A; }
+.vB .kv.big span:last-child { font-size: 17px; font-weight: 700; }
+.vB th { text-align: right; padding: 3px 8px; color: #8A8A8A; font-weight: 400; border-bottom: 1px solid #2A2A2A; white-space: nowrap; }
+.vB td { text-align: right; padding: 3px 8px; border-bottom: 1px solid #161616; white-space: nowrap; }
+.vB th:first-child, .vB td:first-child { text-align: left; }
+.vB tr.sum td { color: #FFB000; font-weight: 700; background: #121212; }
+.vB .up { color: #2EE66B; } .vB .dn { color: #FF4D4D; } .vB .amb { color: #FFB000; } .vB .dim { color: #6A6A6A; }
+.vB .flag { background: #FFB000; color: #000; padding: 0 5px; font-weight: 700; }
+.vB .bar { position: relative; height: 12px; background: #161616; margin: 3px 8px 9px; }
+.vB .bar i { position: absolute; left: 0; top: 0; bottom: 0; }
+.vB .bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+.vB .barlabel { display: flex; justify-content: space-between; padding: 5px 8px 0; }
+.vB .log { padding: 4px 8px; border-bottom: 1px solid #161616; }
+.vB svg text { fill: #8A8A8A; font-size: 11px; font-family: inherit; }
+
+/* ---------- C 風險熱圖 ---------- */
+.vC { max-width: 1280px; margin: 0 auto; padding: 16px 20px 0; }
+.vC .kpis { display: flex; flex-wrap: wrap; gap: 28px; align-items: baseline; padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+.vC .kpis div { white-space: nowrap; }
+.vC .kpis label { display: block; color: var(--muted); font-size: 12px; }
+.vC .kpis b { font-size: 20px; font-weight: 600; }
+.vC .cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; margin-top: 16px; }
+.vC h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
+.vC .map { position: relative; height: 430px; }
+.vC .tile { position: absolute; padding: 8px 10px; overflow: hidden; border: 2px solid var(--bg); border-radius: 4px; color: #fff; }
+.vC .tile b { font-size: 16px; display: block; } .vC .tile span { font-size: 13px; opacity: .9; display: block; white-space: nowrap; }
+.vC .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.vC .legend i { width: 160px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, #B5384C, #3A2530 45%, #23303A 55%, #1F8F74); }
+.vC .bullet { display: grid; grid-template-columns: 76px 1fr 74px 62px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.vC .track { position: relative; height: 14px; background: var(--panel); border-radius: 2px; }
+.vC .track .band { position: absolute; top: 0; bottom: 0; background: #2B3A52; }
+.vC .track .now { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 1px; }
+.vC .track .tgt { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+.vC .chip { font-size: 12px; border-radius: 3px; padding: 1px 0; text-align: center; font-weight: 600; }
+.vC .chip.hot { background: var(--amber); color: #1B1408; } .vC .chip.warn { background: #3D3524; color: var(--amber); } .vC .chip.ok { background: #1B3A35; color: var(--green); }
+.vC .r { text-align: right; }
+.vC .chart { margin-top: 22px; background: var(--panel); border-radius: 6px; padding: 8px; }
+
+/* ---------- D 券商 App ---------- */
+.vD { max-width: 720px; margin: 0 auto; padding: 28px 20px 0; }
+.vD .hero label { color: var(--muted); font-size: 14px; }
+.vD .hero .big { font-size: 46px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+.vD .hero .chg { font-size: 16px; font-weight: 600; }
+.vD .ranges { display: flex; gap: 6px; margin: 6px 0 22px; }
+.vD .ranges span { padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+.vD .ranges span.on { background: var(--group); color: var(--text); }
+.vD .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 26px; }
+.vD .stats div { background: var(--panel); border-radius: 12px; padding: 12px 14px; }
+.vD .stats label { display: block; color: var(--muted); font-size: 12px; } .vD .stats b { font-size: 18px; }
+.vD h2 { font-size: 17px; margin: 26px 0 10px; }
+.vD .alloc { display: grid; grid-template-columns: 190px 1fr; gap: 24px; align-items: center; background: var(--panel); border-radius: 12px; padding: 16px 20px; }
+.vD .alloc .row { display: grid; grid-template-columns: 1fr 60px 78px; padding: 5px 0; }
+.vD .todo { background: var(--notice); border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+.vD .hold { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.vD .hold .ico { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #0D1119; }
+.vD .hold small { color: var(--muted); display: block; }
+.vD .hold .r { text-align: right; }
+.vD .mini { position: relative; height: 4px; background: var(--group); border-radius: 2px; margin-top: 6px; width: 180px; }
+.vD .mini i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; } .vD .mini u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+
+/* ---------- E 綜合版 ---------- */
+.vE { font-size: 13px; padding: 8px; display: grid; gap: 8px; grid-template-columns: 264px minmax(0, 1fr) 340px;
+  grid-template-areas: "tape tape tape" "side pos dev" "side chart map"; max-width: 1560px; margin: 0 auto; }
+.vE .pane { background: var(--panel); border-radius: 6px; min-width: 0; overflow: hidden; }
+.vE .pane > h3 { margin: 0; padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.vE .tape { grid-area: tape; display: flex; flex-wrap: wrap; align-items: center; background: var(--panel); border-radius: 6px; }
+.vE .tape div { padding: 6px 14px; border-right: 1px solid var(--line); white-space: nowrap; }
+.vE .tape b { color: var(--muted); font-weight: 600; margin-right: 8px; }
+.vE .side { grid-area: side; display: flex; flex-direction: column; gap: 8px; }
+.vE .hero { padding: 14px 14px 12px; border-top: 3px solid var(--blue); background: color-mix(in srgb, var(--panel) 80%, var(--blue)); border-radius: 0 0 6px 6px; }
+.vE .hero label { color: var(--muted); font-size: 12px; display: block; }
+.vE .hero .big { font-size: 32px; font-weight: 700; line-height: 1.2; }
+.vE .hero.pnl { border-top-color: var(--accent); background: color-mix(in srgb, var(--panel) 78%, var(--accent)); }
+.vE .hero.pnl .big { font-size: 24px; }
+.vE .kv { display: flex; justify-content: space-between; padding: 5px 12px; border-bottom: 1px solid var(--line); }
+.vE .kv:last-child { border-bottom: 0; } .vE .kv span:first-child { color: var(--muted); }
+.vE .todo { display: flex; justify-content: space-between; padding: 8px 12px; background: var(--notice); border-bottom: 1px solid var(--bg); }
+.vE th { text-align: right; padding: 5px 10px; color: var(--muted); font-weight: 500; font-size: 12px; background: var(--bg); white-space: nowrap; }
+.vE td { text-align: right; padding: 5px 10px; border-top: 1px solid var(--line); white-space: nowrap; }
+.vE th:first-child, .vE td:first-child { text-align: left; } .vE th.c, .vE td.c { text-align: center; }
+.vE tr.cat td { font-weight: 600; } .vE tr.child td:first-child { padding-left: 22px; }
+.vE td small { color: var(--muted); margin-left: 5px; font-size: 12px; }
+.vE .flag { background: var(--amber); color: #1B1408; border-radius: 3px; padding: 1px 6px; font-weight: 700; }
+.vE .bullet { display: grid; grid-template-columns: 62px 1fr 66px 40px; gap: 8px; align-items: center; padding: 5px 12px; border-bottom: 1px solid var(--line); }
+.vE .track { position: relative; height: 12px; background: var(--bg); border-radius: 2px; }
+.vE .track .band { position: absolute; top: 0; bottom: 0; background: #2B3A52; }
+.vE .track .now { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 1px; }
+.vE .track .tgt { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.vE .chip { font-size: 11px; border-radius: 3px; text-align: center; font-weight: 600; }
+.vE .chip.hot { background: var(--amber); color: #1B1408; } .vE .chip.warn { background: #3D3524; color: var(--amber); } .vE .chip.ok { background: #1B3A35; color: var(--green); }
+.vE .sub { padding: 6px 12px 3px; font-size: 11px; color: var(--muted); }
+.vE .r { text-align: right; }
+.vE .map { position: relative; height: 236px; margin: 6px; }
+.vE .tile { position: absolute; padding: 4px 6px; overflow: hidden; border: 1px solid var(--panel); border-radius: 3px; color: #fff; font-size: 11px; line-height: 1.3; }
+.vE .tile b { font-size: 13px; display: block; }
+.vE svg text { fill: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="switcher"><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
+
+<script>
+const D = {"asOf": "2026-12-01 10:49", "fx": 32.846, "prices": {"BTC": 60255.945, "ETH": 1688.84, "ADA": 0.1513, "BNB": 561.0, "CRO": 0.039405, "MSTR": 79.55, "0050": 96.9}, "total": 2033519.1500067879, "net": 1167153.1500067879, "debt": -866366, "debtShare": 42.60427053254493, "cash": 232888.0, "cashTwd": 232888, "cashUsd": 0.0, "allCost": 3341959.0, "pnl": -654485.8499932123, "ret": -19.583898246304408, "cats": {"cash": {"name": "現金", "value": 232888.0, "weight": 11.45246161066261, "target": 20.0, "dev": -8.54753838933739, "rebalance": 173815.8300013576}, "tw": {"name": "台股", "value": 0.0, "weight": 0.0, "target": 4.0, "dev": -4.0, "rebalance": 81340.76600027151}, "us": {"name": "美股", "value": 91242.44355599998, "weight": 4.486923251039727, "target": 4.0, "dev": 0.4869232510397268, "rebalance": -9901.67755572847}, "crypto": {"name": "加密資產", "value": 1709388.7064507878, "weight": 84.06061513829766, "target": 72.0, "dev": 12.060615138297663, "rebalance": -245254.91844590078}}, "rows": {"0050": {"pos": 0, "price": 96.9, "value": 0.0, "cost": 0, "pnl": 0.0, "ret": null, "realized": 102283, "target": 4.0, "ccy": "TWD", "weight": 0.0, "dev": -4.0, "rebalance": 81340.76600027151, "rebQty": 839.4299896828845}, "MSTR": {"pos": 34.92, "price": 79.55, "value": 91242.44355599998, "cost": 123927.95799999998, "pnl": -32685.514444, "ret": -0.26374609064404986, "realized": 0.0, "target": 4.0, "ccy": "USD", "weight": 4.486923251039727, "dev": 0.4869232510397268, "rebalance": -9901.67755572847, "rebQty": 3.7895366100517043}, "BTC": {"pos": 0.42240000000000005, "price": 60255.945, "value": 836000.043424128, "cost": 757001.7619999999, "pnl": 78998.2814241281, "ret": 0.1043567999305768, "realized": -264311.762, "target": 36.0, "ccy": "USD", "weight": 41.11099929505643, "dev": 5.1109992950564305, "rebalance": -103933.14942168444, "rebQty": 0.05251358855904632}, "ETH": {"pos": 7.000000000000001, "price": 1688.84, "value": 388301.47048, "cost": 393659.30999999994, "pnl": -5357.839519999921, "ret": -0.013610346266165843, "realized": 249071.21799999996, "target": 14.4, "ccy": "USD", "weight": 19.095048624386145, "dev": 4.6950486243861445, "rebalance": -95474.71287902258, "rebQty": 1.7211446284944756}, "ADA": {"pos": 34276, "price": 0.1513, "value": 170338.00274479997, "cost": 338051.03199999995, "pnl": -167713.02925519997, "ret": -0.49611748931208705, "realized": 158876.10199999998, "target": 7.2, "ccy": "USD", "weight": 8.376513333755986, "dev": 1.1765133337559854, "rebalance": -23924.623944311257, "rebQty": 4814.1952887858815}, "BNB": {"pos": 9.873, "price": 561.0, "value": 181925.88103799996, "cost": 154343.354, "pnl": 27582.52703799997, "ret": 0.17870887422855908, "realized": 121694.43, "target": 7.2, "ccy": "USD", "weight": 8.946356912222473, "dev": 1.7463569122224731, "rebalance": -35512.502237511246, "rebQty": 1.9272405475816463}, "CRO": {"pos": 102622, "price": 0.039405, "value": 132823.30876386, "cost": 396352.682, "pnl": -263529.37323614, "ret": -0.6648860603298252, "realized": 117847.83494, "target": 7.2, "ccy": "USD", "weight": 6.531696972876633, "dev": -0.6683030271233674, "rebalance": 13590.07003662872, "rebQty": 10499.965557840262}}, "history": [["2022-05-28", 5161.0], ["2022-06-01", 7161.0], ["2022-06-06", -5161.0], ["2022-06-13", -11161.0], ["2022-06-20", -24161.0], ["2022-06-29", -44161.0], ["2022-06-30", -50161.0], ["2022-07-02", -54161.0], ["2022-07-07", -46161.0], ["2022-07-11", -74161.0], ["2022-07-14", -94161.0], ["2022-07-20", -104161.0], ["2022-07-22", -114161.0], ["2022-07-28", -124161.0], ["2022-07-30", -144161.0], ["2022-08-03", -194161.0], ["2022-08-06", -164161.0], ["2022-08-08", -154161.0], ["2022-08-12", -164161.0], ["2022-08-15", -184161.0], ["2022-08-17", -192161.0], ["2022-08-20", -204161.0], ["2022-08-22", -224161.0], ["2022-08-29", -244077.0], ["2022-09-05", -244682.0], ["2022-09-12", -232487.0], ["2022-09-24", -234052.0], ["2022-10-20", -252814.0], ["2022-10-31", -236102.0], ["2022-11-13", -298406.0], ["2022-11-24", -301561.0], ["2022-12-19", -325004.0], ["2022-12-29", -323720.0], ["2023-01-14", -299458.0], ["2023-01-21", -280488.0], ["2023-01-29", -281278.0], ["2023-02-05", -291086.0], ["2023-02-10", -307114.0], ["2023-02-13", -313540.0], ["2023-02-17", -291666.0], ["2023-02-22", -275244.0], ["2023-03-03", -298380.0], ["2023-03-10", -320464.0], ["2023-03-18", -267755.0], ["2023-03-22", -270501.0], ["2023-04-05", -267601.0], ["2023-04-14", -259939.0], ["2023-04-17", -262168.0], ["2023-04-24", -281677.0], ["2023-05-03", -274724.0], ["2023-05-09", -289360.0], ["2023-05-13", -294333.0], ["2023-05-22", -295301.0], ["2023-05-28", -293536.0], ["2023-06-06", -301113.0], ["2023-06-10", -319218.0], ["2023-06-17", -312428.0], ["2023-06-22", -277590.0], ["2023-06-30", -286295.0], ["2023-07-02", -307327.0], ["2023-07-12", -298193.0], ["2023-08-15", -334905.0], ["2023-08-19", -367333.0], ["2023-09-06", -372690.0], ["2023-09-20", -362643.0], ["2023-09-27", -370787.0], ["2023-10-10", -370165.0], ["2023-10-24", -304575.0], ["2023-11-06", -275400.0], ["2023-11-07", -261990.0], ["2023-11-16", -208775.0], ["2023-12-05", -174690.0], ["2023-12-06", -143296.0], ["2023-12-09", -115521.0], ["2023-12-11", -150395.0], ["2023-12-19", -96035.0], ["2023-12-27", -69764.0], ["2024-01-05", -115041.0], ["2024-01-10", 0.0], ["2024-01-11", 7002.0], ["2024-01-19", -126279.0], ["2024-01-26", -241338.0], ["2024-02-07", -162117.0], ["2024-02-08", 0.0], ["2024-02-14", 8004.0], ["2024-02-16", 85009.0], ["2024-03-01", 398129.0], ["2024-03-02", 449901.0], ["2024-03-03", 481117.0], ["2024-03-06", 580910.0], ["2024-03-10", 741322.0], ["2024-03-12", 752599.0], ["2024-03-19", 476727.0], ["2024-03-29", 721010.0], ["2024-04-04", 541588.0], ["2024-04-14", 350072.0], ["2024-04-18", 310418.0], ["2024-05-01", 242095.0], ["2024-05-06", 364505.0], ["2024-05-14", 197251.0], ["2024-05-21", 419436.0], ["2024-05-27", 354038.0], ["2024-06-11", 146412.0], ["2024-06-18", -165227.0], ["2024-07-05", -415761.0], ["2024-08-04", -383499.0], ["2024-08-05", -712735.0], ["2024-08-17", -480255.0], ["2024-09-05", -637407.0], ["2024-09-18", -630473.0], ["2024-09-26", -406787.0], ["2024-10-15", -401316.0], ["2024-10-26", -458985.0], ["2024-11-03", -548289.0], ["2024-11-07", 0.0], ["2024-11-11", 192539.0], ["2024-11-16", 439049.0], ["2024-11-23", 947223.0], ["2024-12-05", 1349393.0], ["2024-12-27", 762512.0], ["2025-01-12", 839870.0], ["2025-01-19", 1008707.0], ["2025-02-05", 339581.0], ["2025-02-23", 243478.0], ["2025-02-25", -127805.0], ["2025-03-30", -116584.0], ["2025-04-12", -373100.0], ["2025-05-23", 171285.0], ["2025-07-16", 359417.0], ["2025-08-09", 961097.0], ["2025-08-30", 1545152.0], ["2025-11-15", 485221.0], ["2025-11-22", 139468.0], ["2025-12-07", 311564.0], ["2026-02-01", -111152.0], ["2026-02-07", -347825.0], ["2026-03-08", -341457.0], ["2026-04-02", -346325.0], ["2026-04-25", -206524.0], ["2026-05-26", -266784.0], ["2026-06-04", -512191.0], ["2026-06-10", -601616.0], ["2026-06-15", -507217.0], ["2026-06-22", -553344.0], ["2026-06-26", -600427.0], ["2026-06-29", -621961.0], ["2026-07-01", -620682.0], ["2026-07-06", -405159.0], ["2026-07-13", -442745.0], ["2026-07-20", -368026.0], ["2026-07-27", -360829.0], ["2026-08-03", -384040.0], ["2026-08-10", -243230.0], ["2026-08-17", -311118.0], ["2026-08-24", 4572.0], ["2026-08-31", -165480.0], ["2026-09-07", -69653.0], ["2026-09-14", -148579.0], ["2026-09-21", 129655.0], ["2026-09-28", 42703.0], ["2026-10-05", 167976.0], ["2026-10-19", -53884.0], ["2026-11-02", -130338.0], ["2026-11-09", -213147.0], ["2026-11-16", -495376.0], ["2026-11-23", -639775.0]]};
+
+// ---------- 共用資料與格式 ----------
+const CAT_ORDER = ["cash", "tw", "us", "crypto"];
+const CAT_HEX = { cash: "#82ADFF", tw: "#5CDDBA", us: "#B79CFF", crypto: "#EABF73" };
+const JUDGE = { "0050": 30, MSTR: 30, BTC: 15, ETH: 15, ADA: 15, BNB: 15, CRO: 15 };
+const GROUPS = { tw: ["0050"], us: ["MSTR"], crypto: ["BTC", "ETH", "ADA", "BNB", "CRO"] };
+const ASSETS = Object.entries(GROUPS).flatMap(([cat, list]) => list.map((s) => {
+  const r = D.rows[s];
+  const rel = r.weight > 0 ? Math.abs(r.dev / r.weight) * 100 : null;
+  return { sym: s, cat, ...r, rel, hot: rel !== null && rel >= JUDGE[s], judge: JUDGE[s] };
+}));
+const INVEST = D.total - D.cash;
+const LAST = D.history[D.history.length - 1];
+const DELTA = D.pnl - LAST[1];
+const LAST_MD = LAST[0].slice(5).replace("-", "/");
+const sortedCats = CAT_ORDER.map((k) => ({ key: k, ...D.cats[k] })).sort((a, b) => Math.abs(b.dev) - Math.abs(a.dev));
+const advice = sortedCats.filter((c) => Math.abs(c.dev) > 1);
+
+const money = (v) => Math.round(v).toLocaleString("en-US");
+const moneyOrDash = (v) => (Math.round(v) === 0 ? "—" : money(v));
+const signed = (v) => (v > 0 ? "+" : "") + money(v);
+const pct = (v, d = 1) => v.toFixed(d) + "%";
+const spct = (v, d = 1) => (v > 0 ? "+" : "") + v.toFixed(d) + "%";
+const pp = (v) => (v > 0 ? "+" : "") + v.toFixed(1) + " pp";
+const qty = (v) => v.toLocaleString("en-US", { maximumFractionDigits: v < 1 ? 4 : v < 100 ? 2 : 0 });
+const px = (v) => v.toLocaleString("en-US", { maximumFractionDigits: v < 1 ? 5 : 2 });
+const tone = (v) => (v > 0 ? "gain" : v < 0 ? "loss" : "muted");
+const mix = (base, accent, amount) => `color-mix(in srgb, ${base} ${(100 - amount * 100).toFixed(0)}%, ${accent})`;
+const action = (r) => (Math.round(r.rebalance) === 0 ? "—" : `${r.rebalance > 0 ? "買" : "賣"} ${qty(r.rebQty)}`);
+
+function chartSvg({ W = 1080, H = 300, labels = true, axis = true, up = "#5CDDBA", down = "#FF8294", grid = "#293446", id = "c" } = {}) {
+  const L = axis ? 64 : 4, R = labels ? 96 : 8, T = 22, B = axis ? 26 : 6;
+  const pts = D.history.map(([d, v]) => ({ t: Date.parse(d), v, d }));
+  const now = { t: Date.parse(D.asOf.slice(0, 10)), v: D.pnl };
+  const t0 = pts[0].t, t1 = now.t;
+  const vs = pts.map((p) => p.v).concat(now.v, 0);
+  const lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.08;
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (hi + pad - v) / (hi - lo + 2 * pad) * (H - T - B);
+  const zero = y(0), zp = ((zero - T) / (H - T - B) * 100).toFixed(2);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+  const lastP = pts[pts.length - 1];
+  const area = `${line}L${x(lastP.t).toFixed(1)},${zero.toFixed(1)}L${x(t0)},${zero.toFixed(1)}Z`;
+  const wan = (v) => (v / 10000).toFixed(0) + " 萬";
+  const nowColor = now.v >= 0 ? up : down;
+  let s = `<svg viewBox="0 0 ${W} ${H}"><defs>
+    <linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" y1="${T}" x2="0" y2="${H - B}"><stop offset="${zp}%" stop-color="${up}"/><stop offset="${zp}%" stop-color="${down}"/></linearGradient>
+    <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${T}" x2="0" y2="${H - B}"><stop offset="0%" stop-color="${up}" stop-opacity=".35"/><stop offset="${zp}%" stop-color="${up}" stop-opacity="0"/><stop offset="${zp}%" stop-color="${down}" stop-opacity="0"/><stop offset="100%" stop-color="${down}" stop-opacity=".35"/></linearGradient></defs>`;
+  if (axis) {
+    for (let v = Math.ceil(lo / 500000) * 500000; v <= hi; v += 500000)
+      s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${grid}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${wan(v)}</text>`;
+    for (let yr = new Date(t0).getFullYear() + 1; Date.UTC(yr, 0, 1) < t1; yr++) {
+      const xx = x(Date.UTC(yr, 0, 1));
+      s += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" stroke="${grid}"/><text x="${xx + 4}" y="${H - 8}">${yr}</text>`;
+    }
+  }
+  s += `<line x1="${L}" x2="${W - R}" y1="${zero}" y2="${zero}" stroke="#93A3BA" stroke-dasharray="2 4"/>
+    <path d="${area}" fill="url(#${id}f)"/><path d="${line}" fill="none" stroke="url(#${id}s)" stroke-width="2" stroke-linejoin="round"/>
+    <line x1="${x(lastP.t)}" y1="${y(lastP.v)}" x2="${x(now.t)}" y2="${y(now.v)}" stroke="${nowColor}" stroke-width="2" stroke-dasharray="3 3"/>
+    <circle cx="${x(now.t)}" cy="${y(now.v)}" r="4" fill="${nowColor}"/>`;
+  if (labels) {
+    s += `<text x="${x(now.t) + 8}" y="${y(now.v) + 4}" style="fill:#E5EBF5">現在 ${wan(now.v)}</text>`;
+    const high = pts.reduce((a, p) => (p.v > a.v ? p : a)), low = pts.reduce((a, p) => (p.v < a.v ? p : a));
+    for (const [p, label, dy] of [[high, "最高", -8], [low, "最低", 16]])
+      s += `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="3" fill="#E5EBF5"/><text x="${x(p.t)}" y="${y(p.v) + dy}" text-anchor="middle" style="fill:#E5EBF5">${label} ${signed(p.v)} · ${p.d}</text>`;
+  }
+  return s + `</svg>`;
+}
+
+// ---------- A 總覽卡片 ----------
+function variantA() {
+  const devHeat = (base, heat) => (heat > 0 ? `background:${mix(base, "var(--amber)", heat * 0.55)}` : "");
+  const pnlHeat = (base, ret) => (ret === null || ret === 0 ? "" : `background:${mix(base, ret > 0 ? "var(--green)" : "var(--red)", 0.12 + 0.45 * Math.min(Math.abs(ret) / 0.3, 1))}`);
+  const held = ASSETS.filter((r) => r.pos > 0).length;
+  const cards = [
+    { accent: "var(--blue)", title: "💰 總資產", value: money(D.total), sub: `淨資產 ${money(D.net)} · 負債比 ${pct(D.debtShare)}<br>${held} 檔持倉 · 4 類資產` },
+    { accent: D.pnl >= 0 ? "var(--green)" : "var(--red)", title: `${D.pnl >= 0 ? "📈" : "📉"} 績效損益`, value: `<span class="${tone(D.pnl)}">${signed(D.pnl)}<small>${pct(D.ret, 2)}</small></span>`,
+      sub: `較 ${LAST_MD} 紀錄 <span class="${tone(DELTA)}">${DELTA >= 0 ? "▲" : "▼"} ${money(Math.abs(DELTA))}</span>` },
+    { accent: "var(--blue)", title: "💵 可用現金", value: money(D.cash), sub: `距目標 ${pp(D.cats.cash.dev)}` },
+    { accent: "var(--debt)", title: "💳 總負債", value: `<span style="color:var(--debt)">${money(D.debt)}</span>`, sub: `占總資產 ${pct(D.debtShare)}` },
+  ];
+  const over = advice.filter((c) => c.dev > 0).map((c) => `<li>${c.name} 減碼約 <b>${money(-c.rebalance)}</b></li>`);
+  const under = advice.filter((c) => c.dev < 0).map((c) => `<li>→ ${c.name} <b>+${money(c.rebalance)}</b></li>`);
+  const seg = (f) => CAT_ORDER.map((k) => `<div style="width:${D.cats[k][f]}%;background:${CAT_HEX[k]}"></div>`).join("");
+  const pnlCell = (base, pnl, ret) => ret === null ? `<td class="muted">—</td>` : `<td class="${tone(pnl)}" style="${pnlHeat(base, ret)}">${signed(pnl)}<span class="pct">${pct(ret * 100)}</span></td>`;
+  const realized = (v) => `<td class="${Math.round(v) === 0 ? "muted" : tone(v)}">${Math.round(v) === 0 ? "—" : signed(v)}</td>`;
+  let rows = "";
+  for (const key of CAT_ORDER) {
+    const c = D.cats[key], list = ASSETS.filter((a) => a.cat === key);
+    const gp = list.reduce((a, r) => a + r.pnl, 0), gc = list.reduce((a, r) => a + r.cost, 0), gr = list.reduce((a, r) => a + r.realized, 0);
+    const base = mix("var(--group)", CAT_HEX[key], 0.22);
+    rows += `<tr class="cat" style="background:${base}"><td style="color:${CAT_HEX[key]}">${c.name}</td><td>${pct(c.weight)} <span class="muted">/ ${pct(c.target)}</span></td>
+      <td style="${devHeat(base, Math.min(Math.abs(c.dev) / 10, 1))}">${pp(c.dev)}</td><td class="c">${Math.abs(c.dev) <= 1 ? "維持" : c.dev < 0 ? "增加配置" : "減少配置"}</td><td>${moneyOrDash(c.value)}</td>
+      ${key === "cash" ? `<td class="muted">—</td><td class="muted">—</td>` : pnlCell(base, gp, gc > 0 ? gp / gc : null) + realized(gr)}</tr>`;
+    if (key === "cash") for (const [n, v] of [["台幣", D.cashTwd], ["美金", D.cashUsd]])
+      rows += `<tr class="child"><td>${n}</td><td>${pct(v / D.total * 100)}</td><td class="muted">—</td><td class="c muted">—</td><td>${moneyOrDash(v)}</td><td class="muted">—</td><td class="muted">—</td></tr>`;
+    for (const r of list)
+      rows += `<tr class="child"><td>${r.sym}<span class="qty">· ${qty(r.pos)}</span></td><td>${pct(r.weight)} <span class="muted">/ ${pct(r.target)}</span></td>
+        <td style="${devHeat("var(--panel)", r.rel === null ? 0 : Math.min(r.rel / r.judge, 1))}">${pp(r.dev)}</td><td class="c ${r.hot ? "act-hot" : "act-cold"}">${action(r)}</td>
+        <td>${moneyOrDash(r.value)}</td>${pnlCell("var(--panel)", r.pnl, r.ret)}${realized(r.realized)}</tr>`;
+  }
+  return `<main class="vA">
+    <header><h1>資產總覽 · TWD <span class="snapshot">原型 · ${D.asOf} 快照</span></h1><div class="muted">USD/TWD ${D.fx.toFixed(3)}</div></header>
+    <section class="cards">${cards.map((c) => `<div class="card" style="--accent:${c.accent}"><div class="title">${c.title}</div><div class="value">${c.value}</div><div class="sub">${c.sub}</div></div>`).join("")}</section>
+    <section class="top"><div class="panel"><table><tr><th>類別</th><th>目前</th><th>目標</th><th>偏離</th></tr>${sortedCats.map((c) => `<tr class="cat"><td style="color:${CAT_HEX[c.key]}">${c.name}</td><td>${pct(c.weight)}</td><td class="muted">${pct(c.target)}</td><td style="${devHeat("var(--panel)", Math.min(Math.abs(c.dev) / 10, 1))}">${pp(c.dev)}</td></tr>`).join("")}</table></div>
+      <div class="notice"><div class="title">ⓘ 再平衡建議</div><ul>${over.join("")}${under.join("")}</ul></div></section>
+    <h2>資產配置</h2><div class="strip">${seg("weight")}</div><div class="strip target">${seg("target")}</div>
+    <div class="strip-labels">${CAT_ORDER.map((k) => `<div><span class="dot" style="background:${CAT_HEX[k]}"></span>${D.cats[k].name} <b>${pct(D.cats[k].weight)}</b> <span class="muted">／目標 ${pct(D.cats[k].target, 0)}</span></div>`).join("")}</div>
+    <h2>持倉明細</h2><div class="panel"><table><tr><th>資產</th><th>目前 / 目標</th><th>偏離</th><th class="c">再平衡</th><th>現值</th><th>持有損益</th><th>已實現損益</th></tr>${rows}</table></div>
+    <h2>績效損益走勢</h2><div class="chart">${chartSvg({ id: "a" })}</div>
+    <footer><span>更新 ${D.asOf} · 報價每 60 秒更新 · 全部報價正常</span><span>最後紀錄 ${LAST_MD} · 共 ${D.history.length} 筆</span></footer></main>`;
+}
+
+// ---------- B 交易終端 ----------
+function variantB() {
+  const ud = (v) => (v > 0 ? "up" : v < 0 ? "dn" : "dim");
+  const tape = [...ASSETS.map((a) => [a.sym, px(a.price)]), ["USD/TWD", D.fx.toFixed(3)]];
+  const kv = (k, v, cls = "", big = false) => `<div class="kv ${big ? "big" : ""}"><span>${k}</span><span class="${cls}">${v}</span></div>`;
+  const pos = ASSETS.map((a) => `<tr><td class="amb">${a.sym}</td><td>${qty(a.pos)}</td><td>${px(a.price)}</td><td>${moneyOrDash(a.value)}</td><td>${pct(a.weight)}</td><td class="dim">${pct(a.target)}</td>
+    <td>${pp(a.dev)}</td><td class="${ud(a.pnl)}">${a.ret === null ? "—" : signed(a.pnl)}</td><td class="${ud(a.pnl)}">${a.ret === null ? "—" : spct(a.ret * 100)}</td><td class="${ud(a.realized)}">${signed(a.realized)}</td>
+    <td>${a.hot ? `<span class="flag">${action(a)}</span>` : `<span class="dim">${action(a)}</span>`}</td></tr>`).join("");
+  const sumPnl = ASSETS.reduce((s, a) => s + a.pnl, 0), sumReal = ASSETS.reduce((s, a) => s + a.realized, 0);
+  const bars = CAT_ORDER.map((k) => { const c = D.cats[k]; return `<div class="barlabel"><span style="color:${CAT_HEX[k]}">${c.name}</span><span>${pct(c.weight)} <span class="dim">/ ${pct(c.target, 0)}</span> <span class="${Math.abs(c.dev) > 10 ? "amb" : "dim"}">${pp(c.dev)}</span></span></div>
+    <div class="bar"><i style="width:${c.weight}%;background:${CAT_HEX[k]}"></i><u style="left:${c.target}%"></u></div>`; }).join("");
+  const t = D.asOf.slice(11);
+  const logs = [
+    ...advice.map((c) => `<div class="log"><span class="dim">${t}</span> <span class="amb">REBAL</span> ${c.name} ${c.dev > 0 ? "減碼" : "加碼"} ${money(Math.abs(c.rebalance))}</div>`),
+    ...ASSETS.filter((a) => a.hot).map((a) => `<div class="log"><span class="dim">${t}</span> <span class="amb">DEV&nbsp;&nbsp;</span> ${a.sym} 相對偏離 ${pct(a.rel)} ≥ ${a.judge}%</div>`),
+    `<div class="log"><span class="dim">${t}</span> <span class="up">QUOTE</span> 8/8 報價正常</div>`,
+    `<div class="log"><span class="dim">${LAST[0]}</span> <span class="dim">SYNC&nbsp;</span> 週紀錄 ${signed(LAST[1])}</div>`,
+  ];
+  return `<main class="vB">
+    <div class="tape">${tape.map(([s, p]) => `<div><b>${s}</b>${p}</div>`).join("")}<div style="margin-left:auto;border:0" class="dim">${D.asOf} 快照 · 60s</div></div>
+    <div class="pane" style="grid-area:acct"><h3>ACCOUNT · TWD</h3>
+      ${kv("總資產", money(D.total), "", true)}${kv("淨資產", money(D.net))}${kv("總負債", money(D.debt), "dn")}${kv("負債比", pct(D.debtShare))}
+      ${kv("績效損益", signed(D.pnl), ud(D.pnl), true)}${kv("報酬率", spct(D.ret, 2), ud(D.pnl))}${kv(`較 ${LAST_MD}`, signed(DELTA), ud(DELTA))}
+      ${kv("可用現金", money(D.cash))}${kv("　台幣", money(D.cashTwd), "dim")}${kv("　美金", moneyOrDash(D.cashUsd), "dim")}
+      ${kv("投資部位", money(INVEST))}${kv("成本", money(D.allCost))}${kv("持有損益合計", signed(sumPnl), ud(sumPnl))}${kv("已實現合計", signed(sumReal), ud(sumReal))}</div>
+    <div class="pane" style="grid-area:pos"><h3><span>POSITIONS</span><span class="dim">${ASSETS.length} 檔</span></h3><table>
+      <tr><th>代號</th><th>數量</th><th>價格</th><th>現值</th><th>占比</th><th>目標</th><th>偏離</th><th>損益</th><th>損益%</th><th>已實現</th><th>再平衡</th></tr>${pos}
+      <tr class="sum"><td>合計</td><td></td><td></td><td>${money(INVEST)}</td><td>${pct(INVEST / D.total * 100)}</td><td>80.0%</td><td>${pp(INVEST / D.total * 100 - 80)}</td><td>${signed(sumPnl)}</td><td></td><td>${signed(sumReal)}</td><td></td></tr></table></div>
+    <div class="pane" style="grid-area:alloc"><h3>ALLOCATION</h3>${bars}</div>
+    <div class="pane" style="grid-area:chart"><h3><span>P&amp;L HISTORY</span><span class="dim">${D.history.length} 筆 · 週</span></h3>${chartSvg({ H: 260, id: "b", up: "#2EE66B", down: "#FF4D4D", grid: "#1E1E1E" })}</div>
+    <div class="pane" style="grid-area:alerts"><h3>ALERTS</h3>${logs.join("")}</div></main>`;
+}
+
+// ---------- C 風險熱圖 ----------
+function treemap(items, x, y, w, h, out) {
+  if (items.length === 1) { out.push({ ...items[0], x, y, w, h }); return; }
+  const total = items.reduce((s, i) => s + i.size, 0);
+  let acc = 0, cut = 0;
+  while (cut < items.length - 1 && acc + items[cut].size <= total / 2) acc += items[cut++].size;
+  if (cut === 0) { acc = items[0].size; cut = 1; }
+  const f = acc / total;
+  if (w >= h) { treemap(items.slice(0, cut), x, y, w * f, h, out); treemap(items.slice(cut), x + w * f, y, w * (1 - f), h, out); }
+  else { treemap(items.slice(0, cut), x, y, w, h * f, out); treemap(items.slice(cut), x, y + h * f, w, h * (1 - f), out); }
+}
+function variantC() {
+  const heat = (ret) => ret === null ? "#26334A" : ret >= 0 ? mix("#23303A", "#1F8F74", Math.min(ret / 0.3, 1)) : mix("#3A2530", "#B5384C", Math.min(-ret / 0.5, 1));
+  const items = [{ sym: "現金", size: D.cash, ret: null, value: D.cash, weight: D.cats.cash.weight }, ...ASSETS.filter((a) => a.value > 0).map((a) => ({ ...a, size: a.value }))].sort((a, b) => b.size - a.size);
+  const tiles = []; treemap(items, 0, 0, 100, 100, tiles);
+  const map = tiles.map((t) => `<div class="tile" style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${heat(t.ret)}"><b>${t.sym}</b><span>${pct(t.weight)} · ${money(t.value)}</span><span>${t.ret === null ? "" : spct(t.ret * 100)}</span></div>`).join("");
+  const bullet = (name, color, now, tgt, tol, chip, right) => { const s = 100 / Math.max(now, tgt + tol, 1) * 0.92;
+    return `<div class="bullet"><span style="color:${color};font-weight:600">${name}</span><div class="track"><div class="band" style="left:${Math.max(tgt - tol, 0) * s}%;width:${(Math.min(tgt + tol, 100) - Math.max(tgt - tol, 0)) * s}%"></div><div class="now" style="width:${now * s}%;background:${color}"></div><div class="tgt" style="left:${tgt * s}%"></div></div><span class="r">${right}</span>${chip}</div>`; };
+  const chip = (level) => `<span class="chip ${level}">${{ hot: "超標", warn: "注意", ok: "正常" }[level]}</span>`;
+  const catRows = sortedCats.map((c) => bullet(c.name, CAT_HEX[c.key], c.weight, c.target, 10, chip(Math.abs(c.dev) > 10 ? "hot" : Math.abs(c.dev) > 5 ? "warn" : "ok"), pp(c.dev))).join("");
+  const assetRows = [...ASSETS].sort((a, b) => (b.rel ?? 999) / b.judge - (a.rel ?? 999) / a.judge).map((a) => { const tol = a.target * a.judge / 100;
+    return bullet(a.sym, CAT_HEX[a.cat], a.weight, a.target, tol, chip(a.rel === null ? "warn" : a.hot ? "hot" : a.rel >= a.judge / 2 ? "warn" : "ok"), a.hot || a.rel === null ? action(a) : `<span class="muted">${pp(a.dev)}</span>`); }).join("");
+  const kpi = (l, v, cls = "") => `<div><label>${l}</label><b class="${cls}">${v}</b></div>`;
+  return `<main class="vC">
+    <div class="kpis">${kpi("總資產", money(D.total))}${kpi("淨資產", money(D.net))}${kpi("績效損益", `${signed(D.pnl)} <small>${spct(D.ret, 2)}</small>`, tone(D.pnl))}${kpi("可用現金", money(D.cash))}${kpi("負債比", pct(D.debtShare))}
+      <div style="margin-left:auto"><span class="snapshot">原型 · ${D.asOf} 快照</span></div></div>
+    <div class="cols">
+      <div><h2>持倉熱圖　面積 = 現值，顏色 = 持有報酬率</h2><div class="map">${map}</div><div class="legend">−50%<i></i>+30%</div></div>
+      <div><h2>類別偏離　白線 = 目標，灰帶 = ±10 個百分點</h2>${catRows}
+        <h2 style="margin-top:20px">個別資產偏離　灰帶 = 提示門檻內，依嚴重程度排序</h2>${assetRows}</div>
+    </div>
+    <div class="chart">${chartSvg({ W: 1500, H: 300, id: "c" })}</div></main>`;
+}
+
+// ---------- D 券商 App ----------
+function variantD() {
+  let a0 = -90; const R = 70, C = 95;
+  const arcs = CAT_ORDER.filter((k) => D.cats[k].weight > 0).map((k) => { const a1 = a0 + D.cats[k].weight * 3.6, rad = (a) => a * Math.PI / 180;
+    const d = `M${C + R * Math.cos(rad(a0))},${C + R * Math.sin(rad(a0))}A${R},${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${C + R * Math.cos(rad(a1))},${C + R * Math.sin(rad(a1))}`; a0 = a1;
+    return `<path d="${d}" fill="none" stroke="${CAT_HEX[k]}" stroke-width="26"/>`; }).join("");
+  const todos = advice.map((c) => `<div class="todo"><span>${c.dev > 0 ? "減碼" : "加碼"} <b style="color:${CAT_HEX[c.key]}">${c.name}</b></span><b>${money(Math.abs(c.rebalance))}</b></div>`).join("");
+  const holds = [...ASSETS].sort((a, b) => b.value - a.value).map((a) => { const s = 100 / Math.max(a.weight, a.target) * 0.9;
+    return `<div class="hold"><div class="ico" style="background:${CAT_HEX[a.cat]}">${a.sym}</div>
+      <div><b>${a.sym}</b> <span class="muted">${qty(a.pos)}</span><small>${pct(a.weight)} / 目標 ${pct(a.target)}${a.hot ? ` · <span style="color:var(--amber)">${action(a)}</span>` : ""}</small>
+        <div class="mini"><i style="width:${a.weight * s}%;background:${CAT_HEX[a.cat]}"></i><u style="left:${a.target * s}%"></u></div></div>
+      <div class="r"><b>${moneyOrDash(a.value)}</b><small class="${tone(a.pnl)}" style="color:">${a.ret === null ? "已實現 " + signed(a.realized) : `<span class="${tone(a.pnl)}">${signed(a.pnl)} (${spct(a.ret * 100)})</span>`}</small></div></div>`; }).join("");
+  return `<main class="vD">
+    <div class="hero"><label>總資產 · TWD　<span class="snapshot">原型 · ${D.asOf} 快照</span></label><div class="big">${money(D.total)}</div>
+      <div class="chg ${tone(D.pnl)}">${signed(D.pnl)} (${spct(D.ret, 2)}) <span class="muted" style="font-weight:400">績效損益 · 較 ${LAST_MD} ${DELTA >= 0 ? "▲" : "▼"} ${money(Math.abs(DELTA))}</span></div></div>
+    ${chartSvg({ W: 720, H: 280, axis: false, labels: false, id: "d" })}
+    <div class="ranges"><span>1 月</span><span>3 月</span><span>1 年</span><span class="on">全部</span></div>
+    <div class="stats"><div><label>淨資產</label><b>${money(D.net)}</b></div><div><label>可用現金</label><b>${money(D.cash)}</b></div><div><label>總負債 · 負債比</label><b style="color:var(--debt)">${money(D.debt)}</b> <span class="muted">${pct(D.debtShare)}</span></div></div>
+    <h2>再平衡待辦</h2>${todos}
+    <h2>資產配置</h2><div class="alloc"><svg viewBox="0 0 190 190">${arcs}<text x="95" y="90" text-anchor="middle" style="fill:#93A3BA;font-size:12px">投資部位</text><text x="95" y="110" text-anchor="middle" style="fill:#E5EBF5;font-size:16px;font-weight:700">${pct(INVEST / D.total * 100)}</text></svg>
+      <div>${CAT_ORDER.map((k) => `<div class="row"><span><span class="dot" style="background:${CAT_HEX[k]}"></span>${D.cats[k].name}</span><b style="text-align:right">${pct(D.cats[k].weight)}</b><span class="muted" style="text-align:right">目標 ${pct(D.cats[k].target, 0)}</span></div>`).join("")}</div></div>
+    <h2>持倉</h2>${holds}</main>`;
+}
+
+// ---------- E 綜合版：B 的單頁多窗格 + A 的卡片與底色 + C 的偏離橫條與熱圖 + D 的大數字與待辦 ----------
+function variantE() {
+  const devHeat = (base, heat) => (heat > 0 ? `background:${mix(base, "var(--amber)", heat * 0.55)}` : "");
+  const pnlHeat = (base, ret) => (ret === null || ret === 0 ? "" : `background:${mix(base, ret > 0 ? "var(--green)" : "var(--red)", 0.12 + 0.45 * Math.min(Math.abs(ret) / 0.3, 1))}`);
+  const kv = (k, v, cls = "") => `<div class="kv"><span>${k}</span><span class="${cls}">${v}</span></div>`;
+  const pnlCell = (base, pnl, ret) => ret === null ? `<td class="muted">—</td>` : `<td class="${tone(pnl)}" style="${pnlHeat(base, ret)}">${signed(pnl)}<small>${spct(ret * 100)}</small></td>`;
+  const realized = (v) => `<td class="${Math.round(v) === 0 ? "muted" : tone(v)}">${Math.round(v) === 0 ? "—" : signed(v)}</td>`;
+  const sumPnl = ASSETS.reduce((s, a) => s + a.pnl, 0), sumReal = ASSETS.reduce((s, a) => s + a.realized, 0);
+  let rows = "";
+  for (const key of CAT_ORDER) {
+    const c = D.cats[key], list = ASSETS.filter((a) => a.cat === key);
+    const gp = list.reduce((a, r) => a + r.pnl, 0), gc = list.reduce((a, r) => a + r.cost, 0), gr = list.reduce((a, r) => a + r.realized, 0);
+    const base = mix("var(--group)", CAT_HEX[key], 0.22);
+    rows += `<tr class="cat" style="background:${base}"><td style="color:${CAT_HEX[key]}">${c.name}</td><td></td><td>${moneyOrDash(c.value)}</td><td>${pct(c.weight)} <span class="muted">/ ${pct(c.target)}</span></td>
+      <td style="${devHeat(base, Math.min(Math.abs(c.dev) / 10, 1))}">${pp(c.dev)}</td>${key === "cash" ? `<td class="muted">—</td><td class="muted">—</td>` : pnlCell(base, gp, gc > 0 ? gp / gc : null) + realized(gr)}
+      <td class="c">${Math.abs(c.dev) <= 1 ? "維持" : c.dev < 0 ? "增加配置" : "減少配置"}</td></tr>`;
+    if (key === "cash") for (const [n, v] of [["台幣", D.cashTwd], ["美金", D.cashUsd]])
+      rows += `<tr class="child"><td class="muted">${n}</td><td></td><td>${moneyOrDash(v)}</td><td>${pct(v / D.total * 100)}</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="c muted">—</td></tr>`;
+    for (const r of list)
+      rows += `<tr class="child"><td>${r.sym}<small>${qty(r.pos)}</small></td><td class="muted">${px(r.price)}</td><td>${moneyOrDash(r.value)}</td><td>${pct(r.weight)} <span class="muted">/ ${pct(r.target)}</span></td>
+        <td style="${devHeat("var(--panel)", r.rel === null ? 0 : Math.min(r.rel / r.judge, 1))}">${pp(r.dev)}</td>${pnlCell("var(--panel)", r.pnl, r.ret)}${realized(r.realized)}
+        <td class="c">${r.hot ? `<span class="flag">${action(r)}</span>` : `<span class="muted">${action(r)}</span>`}</td></tr>`;
+  }
+  const chip = (level) => `<span class="chip ${level}">${{ hot: "超標", warn: "注意", ok: "正常" }[level]}</span>`;
+  const bullet = (name, color, now, tgt, tol, level, right) => { const s = 100 / Math.max(now, tgt + tol, 1) * 0.94;
+    return `<div class="bullet"><b style="color:${color}">${name}</b><div class="track"><div class="band" style="left:${Math.max(tgt - tol, 0) * s}%;width:${(tgt + tol - Math.max(tgt - tol, 0)) * s}%"></div><div class="now" style="width:${now * s}%;background:${color}"></div><div class="tgt" style="left:${tgt * s}%"></div></div><span class="r">${right}</span>${chip(level)}</div>`; };
+  const catBullets = sortedCats.map((c) => bullet(c.name, CAT_HEX[c.key], c.weight, c.target, 10, Math.abs(c.dev) > 10 ? "hot" : Math.abs(c.dev) > 5 ? "warn" : "ok", pp(c.dev))).join("");
+  const assetBullets = [...ASSETS].sort((a, b) => (b.rel ?? 999) / b.judge - (a.rel ?? 999) / a.judge).map((a) =>
+    bullet(a.sym, CAT_HEX[a.cat], a.weight, a.target, a.target * a.judge / 100, a.rel === null ? "warn" : a.hot ? "hot" : a.rel >= a.judge / 2 ? "warn" : "ok", pp(a.dev))).join("");
+  const heat = (ret) => ret === null ? "#26334A" : ret >= 0 ? mix("#23303A", "#1F8F74", Math.min(ret / 0.3, 1)) : mix("#3A2530", "#B5384C", Math.min(-ret / 0.5, 1));
+  const items = [{ sym: "現金", size: D.cash, ret: null, weight: D.cats.cash.weight }, ...ASSETS.filter((a) => a.value > 0).map((a) => ({ ...a, size: a.value }))].sort((a, b) => b.size - a.size);
+  const tiles = []; treemap(items, 0, 0, 100, 100, tiles);
+  const todos = advice.map((c) => `<div class="todo"><span>${c.dev > 0 ? "減碼" : "加碼"} <b style="color:${CAT_HEX[c.key]}">${c.name}</b></span><b>${money(Math.abs(c.rebalance))}</b></div>`).join("")
+    + ASSETS.filter((a) => a.hot).map((a) => `<div class="todo"><span>${a.rebalance > 0 ? "買" : "賣"} <b style="color:${CAT_HEX[a.cat]}">${a.sym}</b> <span class="muted">${qty(a.rebQty)}</span></span><b>${money(Math.abs(a.rebalance))}</b></div>`).join("");
+  return `<main class="vE">
+    <div class="tape">${[...ASSETS.map((a) => [a.sym, px(a.price)]), ["USD/TWD", D.fx.toFixed(3)]].map(([s, p]) => `<div><b>${s}</b>${p}</div>`).join("")}
+      <div style="margin-left:auto;border:0" class="muted"><span class="snapshot">原型 · ${D.asOf} 快照</span>　8/8 報價正常 · 每 60 秒更新</div></div>
+    <div class="side">
+      <div class="hero"><label>總資產 · TWD</label><div class="big">${money(D.total)}</div><span class="muted">淨資產 ${money(D.net)}</span></div>
+      <div class="hero pnl" style="--accent:${D.pnl >= 0 ? "var(--green)" : "var(--red)"}"><label>績效損益</label><div class="big ${tone(D.pnl)}">${signed(D.pnl)} <small style="font-size:15px">${spct(D.ret, 2)}</small></div>
+        <span class="muted">較 ${LAST_MD} 紀錄 <span class="${tone(DELTA)}">${DELTA >= 0 ? "▲" : "▼"} ${money(Math.abs(DELTA))}</span></span></div>
+      <div class="pane">${kv("可用現金", money(D.cash))}${kv("投資部位", money(INVEST))}${kv("成本", money(D.allCost))}${kv("持有損益合計", signed(sumPnl), tone(sumPnl))}${kv("已實現合計", signed(sumReal), tone(sumReal))}
+        ${kv("總負債", money(D.debt), "loss")}${kv("負債比", pct(D.debtShare))}</div>
+      <div class="pane"><h3><span>再平衡待辦</span><span>${advice.length + ASSETS.filter((a) => a.hot).length} 項</span></h3>${todos}</div>
+    </div>
+    <div class="pane" style="grid-area:pos"><h3><span>持倉明細</span><span>${ASSETS.filter((a) => a.pos > 0).length} 檔持倉 · 4 類資產</span></h3><table>
+      <tr><th>資產</th><th>價格</th><th>現值</th><th>目前 / 目標</th><th>偏離</th><th>持有損益</th><th>已實現</th><th class="c">再平衡</th></tr>${rows}</table></div>
+    <div class="pane" style="grid-area:dev"><h3><span>偏離監控</span><span>白線 = 目標 · 灰帶 = 容許範圍</span></h3>
+      <div class="sub">類別（±10 個百分點）</div>${catBullets}<div class="sub">個別資產（提示門檻內），依嚴重程度排序</div>${assetBullets}</div>
+    <div class="pane" style="grid-area:chart"><h3><span>績效損益走勢</span><span>${D.history.length} 筆週紀錄 · 最後 ${LAST_MD}</span></h3>${chartSvg({ W: 900, H: 250, id: "e" })}</div>
+    <div class="pane" style="grid-area:map"><h3><span>持倉熱圖</span><span>面積 = 現值 · 顏色 = 報酬率</span></h3>
+      <div class="map">${tiles.map((t) => `<div class="tile" style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${heat(t.ret)}"><b>${t.sym}</b>${pct(t.weight)}${t.ret === null ? "" : "<br>" + spct(t.ret * 100)}</div>`).join("")}</div></div></main>`;
+}
+
+// ---------- 切換 ----------
+const VARIANTS = [["E", "綜合版（B 版面 + A 底色 + C 偏離 + D 待辦）", variantE], ["A", "總覽卡片（目前這版）", variantA], ["B", "交易終端（高密度多窗格）", variantB], ["C", "風險熱圖（偏離監控）", variantC], ["D", "券商 App（走勢優先）", variantD]];
+function show(key) {
+  const i = Math.max(0, VARIANTS.findIndex((v) => v[0] === key));
+  const [k, name, render] = VARIANTS[i];
+  document.getElementById("root").innerHTML = render();
+  document.body.className = "b" + k;
+  document.getElementById("vlabel").textContent = `${k}　${name}`;
+  history.replaceState(null, "", "?variant=" + k);
+  window.scrollTo(0, 0);
+  return i;
+}
+let current = show(new URLSearchParams(location.search).get("variant") || "E");
+const step = (d) => { current = show(VARIANTS[(current + d + VARIANTS.length) % VARIANTS.length][0]); };
+document.getElementById("prev").onclick = () => step(-1);
+document.getElementById("next").onclick = () => step(1);
+document.addEventListener("keydown", (e) => { if (e.target.matches("input,textarea,[contenteditable]")) return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# 網頁儀表板
+
+目標：使用者在電腦上執行一行指令，就能在瀏覽器看到和 `PNLRebalance` 同一套算法的資產儀表板，每分鐘更新報價，每週同步後自動換成新持倉。
+
+## 決策出處
+
+- `GLOSSARY.md`：每個數字的算法
+- `docs/adr/0004-pnlrebalance-is-the-single-source.md`：資料只從 `PNLRebalance` 讀
+- `docs/adr/0005-one-python-calculation-shared-with-sync.md`：計算和抓價共用、驗證方式
+- `docs/adr/0006-dashboard-uses-stdlib-only.md`：技術、啟動方式、畫面行為
+- `docs/dashboard-spec.md`：Pine 版的畫面規格，版面和配色以它為參考
+
+## 範圍
+
+做：ADR 0006「版面」一節列的六個窗格，數字正確。版面以 `dashboard/prototype.html` 的 E 版為準。
+
+不做（留給下一份計畫或不做）：隱私遮罩、設定畫面、細部提示文字、美金顯示、手機連線、開機自動啟動、交易標籤、警示、取代 Pine 版。
+
+## Prompt 範本
+
+```
+/pstack:poteto-mode 做 docs/plan/web-dashboard/T<n>-<名稱>.md。
+先讀同目錄的 README.md 和它列的決策出處。完成條件以任務檔為準。
+不要 push、不要合併、不要執行真實同步。
+在 worktree 裡做（AGENTS.md 的 Branches and Worktrees）。
+```
+
+## 任務
+
+| 任務 | 內容 | 前置 | 狀態 |
+|---|---|---|---|
+| T0 | 靜態原型，使用者看版面 | 無 | 完成，選定 E 版 |
+| T1 | 純計算模組 | T0 | 完成（`f2a9e9f`） |
+| T2 | 讀檔模組和抓價模組 | T0，可和 T1 平行 | 完成（`b2cadfb`） |
+| T3 | 服務、頂端報價列和左欄 | T1、T2 | 未開始 |
+| T4 | 明細表、偏離監控、熱圖 | T3 | 未開始 |
+| T5 | 走勢圖 | T3，可和 T4 平行 | 未開始 |
+| T6 | 每週同步改用共用模組 | T1、T2 | 未開始 |
+| T7 | 刪除同步裡的舊計算和舊抓價 | T6 | 未開始 |
+| T8 | 使用者對畫面，上線 | T4、T5、T7 | 未開始 |
+
+T8 由使用者在場處理，不交給 poteto。
+
+## 共用檔案
+
+- `dashboard/static/app.js`、`dashboard/static/style.css`、`dashboard/static/index.html`：T3、T4、T5 都會改。T4 和 T5 平行時，各自只動自己的區塊。
+- `dashboard/calc.py`：T1 建立，T4、T5 若缺欄位會補。
+- `weekly_holdings_pnl_sync.py`：T6、T7。
+- `AGENTS.md`：T3 加啟動指令，T6 更新同步流程的說明。
