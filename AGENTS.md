@@ -51,7 +51,7 @@ Other rules:
 - The check does not compile Pine. A dashboard change is done only after the user has pasted the file into TradingView and confirmed it.
 
 ## Web Dashboard
-`python3 dashboard/server.py` serves a local dashboard at `http://127.0.0.1:8787/` and opens a browser; `--no-browser` skips the browser and `--port` changes the port. It reads the `PNLRebalance` in its own clone (the parent of `dashboard/`), rereads it when the file's modification time changes, fetches quotes every 60 seconds, and writes no files. The plan and its task list are in `docs/plan/web-dashboard/README.md`; the decisions are ADRs 0004 to 0006.
+`python3 dashboard/server.py` serves a local dashboard at `http://127.0.0.1:8787/` and opens a browser; `--no-browser` skips the browser and `--port` changes the port. It reads the `PNLRebalance` in its own clone (the parent of `dashboard/`), rereads it when the file's modification time changes, fetches quotes every 60 seconds, and writes no files. `python3 dashboard/ctl.py on` starts that server in the background if it is not already listening and opens the browser, `off` stops it, and `status` reports it; it finds the server by its port, writes no files, and leaves any other program on the port alone. The `/dashboard` shortcut runs it; in Claude Code the same shortcut is the project skill `.claude/skills/dashboard/SKILL.md`. Report the URL and which `PNLRebalance` it reads. The plan and its task list are in `docs/plan/web-dashboard/README.md`; the decisions are ADRs 0004 to 0006.
 
 ## Documentation Rule
 A change and its documentation go in the same commit:
@@ -176,6 +176,7 @@ python3 -m unittest discover -s .claude/hooks -p "test_*.py"
 | `/更新損益` | Update Pnl workflow | `current pnl`, `create commit after sync: yes/no?` | Pnl sync |
 | `/更新交易紀錄` | Trade History Workflow, run immediately | none | Trade history sync |
 | `/sync` | Weekly Sync, run immediately | none | Full weekly sync |
+| `/dashboard on`, `/dashboard off`, `/dashboard status` | Start, stop or check the web dashboard, run immediately | none | `python3 dashboard/ctl.py on` (or `off`, `status`) |
 
 ## Weekly Sync (`/sync`)
 `/sync` and the scheduled weekly sync must run the same command, the full weekly sync, and the same workflow behavior. The schedule is the Codex automation `weekly-holdings-and-pnl-sync`.
