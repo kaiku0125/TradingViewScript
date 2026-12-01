@@ -13,8 +13,8 @@ from typing import Dict, List
 
 import check_pnl_rebalance as check
 import update_pnl_history as pnl_history
-import weekly_holdings_pnl_sync as weekly
 from holdings import update_holdings_pine as holdings_sync
+from pine_constants import parse_numeric_constant
 
 
 # Symbol -> prefix of its `{prefix}_POSITION_BOUGHT` / `_COST` / `_POSITION_SOLD` / `_INCOME` constants.
@@ -126,7 +126,7 @@ def read_constants(content: str, names: List[str]) -> Dict[str, float]:
     problems: List[str] = []
     for name in names:
         try:
-            constants[name] = weekly.parse_numeric_constant(content, name)
+            constants[name] = parse_numeric_constant(content, name)
         except Exception as error:
             problems.append(f"`var float {name}` cannot be read by the weekly sync: {error}")
     if problems:

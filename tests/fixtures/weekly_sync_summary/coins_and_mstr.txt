@@ -1,0 +1,97 @@
+Weekly holdings and pnl sync
+Date: 2030-01-07
+Last checked at: 2030-01-07T09:00:00+08:00
+Source updated_at: 2030-01-06T01:00:00.000Z
+State result: changed
+Holdings fetched successfully: yes
+generated/holdings.pine updated: yes
+PNLRebalance updated: yes
+TradeHistoryLabels.pine updated: no
+Commit created: no
+Commit trigger: none
+
+Price snapshot:
+BTC/USD = 60255.945
+ETH/USD = 1688.84
+ADA/USDT = 0.1513
+BNB/USDT = 561
+CRO/USD = 0.039405
+MSTR/USD = 301.7
+0050 = 150.25
+USD/TWD = 32.846
+
+speculationPNL = -262,132.36 TWD
+Ratio = -8.16%
+
+Open positions:
+0050: 2200
+BTC: 0.4224
+ETH: 7
+ADA: 34276
+BNB: 9.873
+CRO: 102622
+MSTR: 2.5
+
+Unrealized pnl by asset:
+BTC: +78,998 TWD
+ETH: -5,358 TWD
+ADA: -167,713 TWD
+BNB: +27,583 TWD
+CRO: -263,529 TWD
+MSTR: +14,920 TWD
+
+Key inputs:
+Exchange USDT (counted as cash): 3892.75 USD
+Cash: 361,160 TWD
+US stocks: 24,774 TWD
+ALL_CRYPTO_COST = 3100000
+ALL_STOCKS_COST = 241959
+INPUT_CRYPTO_COM_VISA = 27000
+
+Holdings summary:
+- BTC unchanged
+USD summary:
+- okx unchanged
+Cash/Liability summary:
+- BANK1_AVAL unchanged
+PNL history summary:
+- appended
+Trade history summary:
+- not run
+Notion weekly review summary:
+- not run
+
+-----
+
+【可直接貼進 Notion 的中文週報摘要】
+週別：2030-W01
+
+1. 本週總資產變化（系統填入）
+- 本週總資產變化：+1,425,873 TWD
+- 目前總資產：2,425,872.64 TWD
+- 目前 PNL：-262,132.36 TWD
+- 目前報酬率：-8.16%
+
+2. 本週最大獲利來源（系統填入）
+- 最大獲利來源：BTC（未實現損益 +78,998 TWD）
+- 交易所 USDT（計入現金）：3892.75 USD
+- 現金部位：361,160 TWD
+- 美股部位：24,774 TWD
+
+3. 本週最大失誤（手動填寫）
+- 本週最大失誤：
+- 我在哪個判斷、節奏或配置上做錯？
+- 如果重來一次，我會改哪一個決策？
+
+4. 下週調整計畫（手動填寫）
+- 下週調整計畫：
+- 哪個持倉需要持續觀察？
+- 哪個配置需要微調？
+
+補充摘要
+- Holdings 變化：
+  - BTC unchanged
+- USD Balance 變化：
+  - okx unchanged
+- Cash/Liability 變化：
+  - BANK1_AVAL unchanged

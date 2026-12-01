@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import List
 
 import update_pnl_history as pnl_history
-import weekly_holdings_pnl_sync as weekly
 from holdings import update_holdings_pine as holdings_sync
+from pine_constants import parse_numeric_constant
 
 
 DEFAULT_PNL_FILE = Path(__file__).resolve().parent / "PNLRebalance"
 EXPECTED_CRYPTO_SYMBOLS = ["BTC", "ETH", "ADA", "BNB", "CRO"]
-# Constants calculate_market_snapshot reads through parse_numeric_constant.
+# Constants the weekly sync reads through parse_numeric_constant (weekly.SYNC_FILE_CONSTANTS).
 WEEKLY_SYNC_CONSTANTS = (
     "BANK1_AVAL",
     "BANK2_AVAL",
@@ -25,10 +25,25 @@ WEEKLY_SYNC_CONSTANTS = (
     "BANK4_AVAL",
     "BITO_AVAL",
     "VISA_AVAL",
+    "DEBT",
     "ALL_STOCKS_COST",
     "ALL_CRYPTO_COST",
     "_0050_POSITION_BOUGHT",
+    "_0050_COST",
     "_0050_POSITION_SOLD",
+    "_0050_INCOME",
+    "CASH_RATIO",
+    "SPECULATION_RATIO",
+    "CRYPTO_RATIO",
+    "TW_STOCKS_RATIO",
+    "US_STOCKS_RATIO",
+    "_0050_RATIO",
+    "MSTR_RATIO",
+    "BTC_CRYPTO_RATIO",
+    "ETH_CRYPTO_RATIO",
+    "ADA_CRYPTO_RATIO",
+    "BNB_CRYPTO_RATIO",
+    "CRO_CRYPTO_RATIO",
 )
 
 
@@ -86,7 +101,7 @@ def check_weekly_constants(content: str) -> List[str]:
     problems = []
     for name in WEEKLY_SYNC_CONSTANTS:
         try:
-            weekly.parse_numeric_constant(content, name)
+            parse_numeric_constant(content, name)
         except Exception as error:
             problems.append(f"`var float {name}` cannot be read by the weekly sync: {error}")
     return problems

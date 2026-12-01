@@ -40,7 +40,7 @@ class PineCheckAfterEditTest(unittest.TestCase):
     def test_broken_file_blocks_with_the_problem_list(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             copy_root = Path(directory)
-            for name in ("check_pnl_rebalance.py", "update_pnl_history.py", "weekly_holdings_pnl_sync.py"):
+            for name in ("check_pnl_rebalance.py", "update_pnl_history.py", "pine_constants.py"):
                 shutil.copy(REPO_ROOT / name, copy_root / name)
             shutil.copytree(REPO_ROOT / "holdings", copy_root / "holdings")
             content = (REPO_ROOT / "PNLRebalance").read_text(encoding="utf-8")

@@ -45,7 +45,8 @@ class Result:
 
 
 def portfolio_from_source(source: SourceData) -> calc.Portfolio:
-    # Banks and exchanges are summed in the weekly sync's order so the totals match it to the last bit.
+    # Banks and exchanges are summed in this fixed order, the one the weekly sync used before it
+    # came here, so new pnl records match the earlier ones to the last bit.
     ratios = source.category_ratios
     return calc.Portfolio(
         trades={

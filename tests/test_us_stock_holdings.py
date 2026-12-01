@@ -1,10 +1,8 @@
-import json
 import math
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 import weekly_holdings_pnl_sync as weekly
 from holdings import update_holdings_pine as holdings_sync
@@ -137,32 +135,21 @@ class HoldingsMarketBlocksTest(unittest.TestCase):
         )
 
 
-def fake_market_json(mstr_price: float):
-    responses = {
-        "https://api.coinbase.com/v2/prices/BTC-USD/spot": {"data": {"amount": "100000"}},
-        "https://api.coinbase.com/v2/prices/ETH-USD/spot": {"data": {"amount": "3000"}},
-        "https://api.coinbase.com/v2/prices/CRO-USD/spot": {"data": {"amount": "0.1"}},
-        "https://api.binance.com/api/v3/ticker/price?symbol=ADAUSDT": {"price": "0.5"},
-        "https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT": {"price": "600"},
-        weekly.FIXED_PRICE_SOURCE_MAP["0050"][1]: {"msgArray": [{"z": "50"}]},
-        weekly.FIXED_PRICE_SOURCE_MAP["USD/TWD"][1]: {"rates": {"TWD": 32}},
-        weekly.US_STOCK_PRICE_URL.format(symbol="MSTR"): {
-            "chart": {"result": [{"meta": {"regularMarketPrice": mstr_price}}]}
-        },
-    }
-
-    def fetch(url: str, headers=None):
-        if url == weekly.US_STOCK_PRICE_URL.format(symbol="MSTR"):
-            assert headers and "Mozilla" in headers["User-Agent"], "Yahoo needs a browser User-Agent"
-        return json.loads(json.dumps(responses[url]))
-
-    return fetch
+QUOTES = {
+    "BTC": 100000.0,
+    "ETH": 3000.0,
+    "ADA": 0.5,
+    "BNB": 600.0,
+    "CRO": 0.1,
+    "MSTR": 400.0,
+    "0050": 50.0,
+    "USD/TWD": 32.0,
+}
 
 
 class WeeklyUsStockSnapshotTest(unittest.TestCase):
     def snapshot(self, payload: dict) -> weekly.MarketSnapshot:
-        with mock.patch.object(weekly, "fetch_json", fake_market_json(mstr_price=400.0)):
-            return weekly.calculate_market_snapshot(payload, PNL_FILE.read_text(encoding="utf-8"))
+        return weekly.sync_market_snapshot(payload, PNL_FILE.read_text(encoding="utf-8"), QUOTES)
 
     def test_us_value_enters_assets_and_pnl_but_not_cost(self) -> None:
         before = self.snapshot(TODAY_PAYLOAD)

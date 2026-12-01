@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 import check_pnl_rebalance as check
+import weekly_holdings_pnl_sync as weekly
 from holdings import update_holdings_pine as holdings_sync
 
 
@@ -39,10 +40,18 @@ class CheckPnlRebalanceTest(unittest.TestCase):
         broken = PNL_CONTENT.replace("if array.size(rdArray) == 0", "if array.size(rdArray) < 1")
         self.assertTrue(any("rdArray" in problem for problem in check.check_content(broken)))
 
+    def test_ratio_constant_the_sync_now_reads_is_reported(self) -> None:
+        broken, count = re.subn(
+            r"^(\s*var float CASH_RATIO = ).*$", r"\1true ? 20 : 30", PNL_CONTENT, flags=re.MULTILINE
+        )
+        self.assertEqual(count, 1)
+        self.assertTrue(any("CASH_RATIO" in problem for problem in check.check_content(broken)))
+
     def test_constant_list_matches_what_the_weekly_sync_reads(self) -> None:
+        self.assertEqual(sorted(weekly.SYNC_FILE_CONSTANTS), sorted(check.WEEKLY_SYNC_CONSTANTS))
         weekly_source = (REPO_ROOT / "weekly_holdings_pnl_sync.py").read_text(encoding="utf-8")
-        read_by_weekly = re.findall(r'parse_numeric_constant\(pnl_content, "(\w+)"\)', weekly_source)
-        self.assertEqual(sorted(read_by_weekly), sorted(check.WEEKLY_SYNC_CONSTANTS))
+        read_directly = re.findall(r"parse_numeric_constant\(pnl_content, [\"'](\w+)[\"']\)", weekly_source)
+        self.assertLessEqual(set(read_directly), set(check.WEEKLY_SYNC_CONSTANTS))
 
 
 if __name__ == "__main__":

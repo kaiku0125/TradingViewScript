@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
-import ast
 import json
-import math
 import os
 import subprocess
 import hashlib
@@ -17,7 +15,11 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from dashboard import calc, source
+from dashboard import prices as price_feed
+from dashboard.snapshot import portfolio_from_source
 from holdings import update_holdings_pine as holdings_sync
+from pine_constants import extract_float_expressions, parse_numeric_constant, safe_eval
 import update_pnl_history as pnl_history
 
 
@@ -35,19 +37,32 @@ DEFAULT_NOTION_WEEKLY_REVIEW_ICON = "🗓️"
 TRADE_ROWS_REFRESHER = Path("refresh_trade_rows.py")
 EXPECTED_BRANCH = "update/routine"
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
-CRYPTO_PRICE_SOURCE_MAP = {
-    "BTC": ("BTC/USD", "https://api.coinbase.com/v2/prices/BTC-USD/spot", ("data", "amount")),
-    "ETH": ("ETH/USD", "https://api.coinbase.com/v2/prices/ETH-USD/spot", ("data", "amount")),
-    "CRO": ("CRO/USD", "https://api.coinbase.com/v2/prices/CRO-USD/spot", ("data", "amount")),
-    "ADA": ("ADA/USDT", "https://api.binance.com/api/v3/ticker/price?symbol=ADAUSDT", ("price",)),
-    "BNB": ("BNB/USDT", "https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT", ("price",)),
+# Quote key -> the label the summary's price snapshot prints.
+PRICE_LABELS = {
+    "BTC": "BTC/USD",
+    "ETH": "ETH/USD",
+    "ADA": "ADA/USDT",
+    "BNB": "BNB/USDT",
+    "CRO": "CRO/USD",
+    "MSTR": "MSTR/USD",
 }
-US_STOCK_PRICE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d"
-BROWSER_HEADERS = {"User-Agent": "Mozilla/5.0"}
-FIXED_PRICE_SOURCE_MAP = {
-    "0050": ("0050", "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_0050.tw&json=1&delay=0"),
-    "USD/TWD": ("USD/TWD", "https://open.er-api.com/v6/latest/USD"),
+# Long enough for Yahoo's USD/TWD to time out and open.er-api.com to answer after it.
+SYNC_QUOTE_TIMEOUT_SECONDS = 3 * price_feed.REQUEST_TIMEOUT_SECONDS
+SYNC_0050_CONSTANTS = {
+    field: f"{source.ASSET_CONSTANT_PREFIXES['0050']}_{suffix}"
+    for field, suffix in source.ASSET_TOTAL_SUFFIXES.items()
 }
+# What the sync reads from PNLRebalance. Holdings and exchange USD come from the sheet payload instead.
+SYNC_FILE_CONSTANTS = (
+    *source.BANK_CONSTANTS,
+    "BITO_AVAL",
+    "VISA_AVAL",
+    "DEBT",
+    *source.COST_CONSTANTS,
+    *SYNC_0050_CONSTANTS.values(),
+    *source.CATEGORY_RATIO_CONSTANTS.values(),
+    *source.ASSET_RATIO_CONSTANTS.values(),
+)
 
 
 @dataclass
@@ -107,11 +122,6 @@ def load_local_env(path: Path) -> None:
         if value and value[0] == value[-1] and value[0] in {"'", '"'}:
             value = value[1:-1]
         os.environ.setdefault(key, value)
-
-
-def fetch_json(url: str, headers: Optional[dict[str, str]] = None) -> Any:
-    with urlopen(Request(url, headers=headers or {})) as response:
-        return json.loads(response.read().decode("utf-8"))
 
 
 def stable_hash(value: Any) -> str:
@@ -204,228 +214,76 @@ def ensure_expected_branch() -> None:
             subprocess.run(["git", "checkout", "-b", EXPECTED_BRANCH], check=True)
 
 
-def extract_nested_value(payload: Any, path: tuple[str, ...]) -> float:
-    current = payload
-    for key in path:
-        current = current[key]
-    return float(current)
+def fetch_sync_prices(fetch: price_feed.FetchJson = price_feed.fetch_json) -> Dict[str, float]:
+    """Every quote from this round, keyed like price_feed.QUOTE_READERS.
+
+    Raises ValueError when any quote failed: unlike the web dashboard, the sync never
+    records a pnl built on a missing price.
+    """
+    quotes = price_feed.PriceFeed(fetch=fetch, round_timeout=SYNC_QUOTE_TIMEOUT_SECONDS).refresh()
+    failed = [
+        f"{key} ({quote.error})"
+        for key, quote in quotes.items()
+        if quote.status is not price_feed.QuoteStatus.FRESH
+    ]
+    if failed:
+        raise ValueError(f"Could not fetch quotes: {'; '.join(failed)}")
+    return {key: quote.value for key, quote in quotes.items()}
 
 
-def first_valid_float(values: list[Any], field_name: str) -> float:
-    for value in values:
-        if value in (None, "", "-"):
-            continue
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            continue
-    raise ValueError(f"Could not find a valid float for {field_name}")
-
-
-def fetch_market_prices(
-    symbols: list[str], us_symbols: list[str]
-) -> tuple[Dict[str, float], Dict[str, str], list[str]]:
-    prices: Dict[str, float] = {}
-    symbol_price_labels: Dict[str, str] = {}
-    unsupported_symbols: list[str] = []
-
-    for symbol in symbols:
-        source = CRYPTO_PRICE_SOURCE_MAP.get(symbol)
-        if source is None:
-            unsupported_symbols.append(symbol)
-            continue
-        label, url, path = source
-        payload = fetch_json(url)
-        prices[label] = extract_nested_value(payload, path)
-        symbol_price_labels[symbol] = label
-
-    for symbol in us_symbols:
-        label = f"{symbol}/USD"
-        payload = fetch_json(US_STOCK_PRICE_URL.format(symbol=symbol), BROWSER_HEADERS)
-        prices[label] = float(payload["chart"]["result"][0]["meta"]["regularMarketPrice"])
-        symbol_price_labels[symbol] = label
-
-    twse = fetch_json(FIXED_PRICE_SOURCE_MAP["0050"][1])
-    msg_array = twse.get("msgArray", [])
-    if not msg_array:
-        raise ValueError("TWSE response missing msgArray for 0050")
-    twse_row = msg_array[0]
-    prices["0050"] = first_valid_float(
-        [
-            twse_row.get("z"),
-            twse_row.get("y"),
-            twse_row.get("o"),
-            twse_row.get("h"),
-            twse_row.get("l"),
-        ],
-        "0050",
+def sync_source(payload: dict, pnl_content: str) -> source.SourceData:
+    """The sync's inputs: holdings and exchange USD from the sheet payload, every other constant from the file."""
+    constants = source.read_constants(pnl_content, list(SYNC_FILE_CONSTANTS))
+    assets = {"0050": source.AssetTotals(**{field: constants[name] for field, name in SYNC_0050_CONSTANTS.items()})}
+    for item in payload.get("holdings", []):
+        assets[str(item["symbol"])] = source.AssetTotals(
+            **{field: float(item[field]) for field in source.ASSET_TOTAL_SUFFIXES}
+        )
+    return source.SourceData(
+        assets=assets,
+        bank_twd={name: constants[name] for name in source.BANK_CONSTANTS},
+        bito_usd=constants["BITO_AVAL"],
+        exchange_usd=holdings_sync.build_usd_snapshot(payload),
+        visa_usd=constants["VISA_AVAL"],
+        debt_twd=constants["DEBT"],
+        all_stocks_cost_twd=constants["ALL_STOCKS_COST"],
+        all_crypto_cost_twd=constants["ALL_CRYPTO_COST"],
+        category_ratios={key: constants[name] for key, name in source.CATEGORY_RATIO_CONSTANTS.items()},
+        asset_ratios={symbol: constants[name] for symbol, name in source.ASSET_RATIO_CONSTANTS.items()},
+        history=[],
     )
 
-    usd_rates = fetch_json(FIXED_PRICE_SOURCE_MAP["USD/TWD"][1])
-    twd_rate = usd_rates.get("rates", {}).get("TWD")
-    if twd_rate is None:
-        raise ValueError("Exchange rate response missing TWD")
-    prices["USD/TWD"] = float(twd_rate)
 
-    return prices, symbol_price_labels, unsupported_symbols
+def sync_market_snapshot(payload: dict, pnl_content: str, quotes: Dict[str, float]) -> MarketSnapshot:
+    portfolio = portfolio_from_source(sync_source(payload, pnl_content))
+    dashboard = calc.compute(portfolio, quotes)
+    if dashboard.pnl_ratio is None:
+        raise ZeroDivisionError("speculationPNL ratio is undefined because allCost is zero")
 
-
-def safe_eval(expression: str, variables: Dict[str, float]) -> float:
-    node = ast.parse(expression, mode="eval")
-
-    def _eval(current: ast.AST) -> float:
-        if isinstance(current, ast.Expression):
-            return _eval(current.body)
-        if isinstance(current, ast.Constant) and isinstance(current.value, (int, float)):
-            return float(current.value)
-        if isinstance(current, ast.Name):
-            if current.id not in variables:
-                raise ValueError(f"Unknown variable in expression: {current.id}")
-            return variables[current.id]
-        if isinstance(current, ast.UnaryOp) and isinstance(current.op, (ast.UAdd, ast.USub)):
-            value = _eval(current.operand)
-            return value if isinstance(current.op, ast.UAdd) else -value
-        if isinstance(current, ast.BinOp) and isinstance(
-            current.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)
-        ):
-            left = _eval(current.left)
-            right = _eval(current.right)
-            if isinstance(current.op, ast.Add):
-                return left + right
-            if isinstance(current.op, ast.Sub):
-                return left - right
-            if isinstance(current.op, ast.Mult):
-                return left * right
-            return left / right
-        raise ValueError(f"Unsupported expression: {expression}")
-
-    return _eval(node)
-
-
-def extract_float_expressions(content: str) -> Dict[str, str]:
-    expressions: Dict[str, str] = {}
-    for line in content.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("var float "):
-            continue
-        without_prefix = stripped[len("var float ") :]
-        if " = " not in without_prefix:
-            continue
-        constant_name, expr = without_prefix.split(" = ", 1)
-        expressions[constant_name.strip()] = expr.split("//", 1)[0].strip()
-    return expressions
-
-
-def parse_numeric_constant(content: str, name: str) -> float:
-    expressions = extract_float_expressions(content)
-    cache: Dict[str, float] = {}
-
-    def resolve(current_name: str) -> float:
-        if current_name in cache:
-            return cache[current_name]
-        if current_name not in expressions:
-            raise ValueError(f"Could not find constant {current_name}")
-        resolved = safe_eval(expressions[current_name], {key: resolve(key) for key in expressions if key in cache})
-        cache[current_name] = resolved
-        return resolved
-
-    while name not in cache:
-        unresolved = [key for key in expressions if key not in cache]
-        progressed = False
-        for current_name in unresolved:
-            try:
-                cache[current_name] = safe_eval(expressions[current_name], cache)
-                progressed = True
-            except ValueError:
-                continue
-        if not progressed:
-            break
-
-    return resolve(name)
-
-
-def build_positions_and_costs(payload: dict) -> tuple[Dict[str, float], Dict[str, float]]:
-    positions: Dict[str, float] = {"0050": 0.0}
-    costs: Dict[str, float] = {}
-
-    for item in payload.get("holdings", []):
-        symbol = str(item["symbol"])
-        bought = float(item["buy_qty"])
-        sold = float(item["sell_qty"])
-        bought_cost = float(item["buy_cost"])
-        positions[symbol] = bought - sold
-        if bought == 0:
-            costs[symbol] = 0.0
-        else:
-            costs[symbol] = math.ceil(bought_cost * (1 - (sold / bought)))
-
-    return positions, costs
-
-
-def calculate_market_snapshot(payload: dict, pnl_content: str) -> MarketSnapshot:
-    positions, costs = build_positions_and_costs(payload)
     partitions = holdings_sync.partition_holdings(payload.get("holdings", []))
-    tracked_symbols = [str(item["symbol"]) for item in partitions[holdings_sync.CRYPTO_MARKET]]
+    crypto_symbols = [str(item["symbol"]) for item in partitions[holdings_sync.CRYPTO_MARKET]]
     us_symbols = [str(item["symbol"]) for item in partitions[holdings_sync.US_MARKET]]
-    prices, symbol_price_labels, unsupported_symbols = fetch_market_prices(tracked_symbols, us_symbols)
-    usd_snapshot = holdings_sync.build_usd_snapshot(payload)
+    known_crypto = {asset.symbol for asset in calc.ASSETS if asset.category == "crypto"}
+    unsupported_symbols = [symbol for symbol in crypto_symbols if symbol not in known_crypto]
+    priced_symbols = [symbol for symbol in crypto_symbols if symbol in known_crypto] + us_symbols
 
-    bank1 = parse_numeric_constant(pnl_content, "BANK1_AVAL")
-    bank2 = parse_numeric_constant(pnl_content, "BANK2_AVAL")
-    bank3 = parse_numeric_constant(pnl_content, "BANK3_AVAL")
-    bank4 = parse_numeric_constant(pnl_content, "BANK4_AVAL")
-    bito = parse_numeric_constant(pnl_content, "BITO_AVAL")
-    visa = parse_numeric_constant(pnl_content, "VISA_AVAL")
-    all_stocks_cost = parse_numeric_constant(pnl_content, "ALL_STOCKS_COST")
-    all_crypto_cost = parse_numeric_constant(pnl_content, "ALL_CRYPTO_COST")
-    position_bought_0050 = parse_numeric_constant(pnl_content, "_0050_POSITION_BOUGHT")
-    position_sold_0050 = parse_numeric_constant(pnl_content, "_0050_POSITION_SOLD")
-    positions["0050"] = position_bought_0050 - position_sold_0050
-
-    usd_twd = prices["USD/TWD"]
-    # Exchange USDT balances are treated as USD cash (not crypto exposure),
-    # mirroring totalCash / allCost in PNLRebalance.
-    exchange_usd = sum(float(value) for value in usd_snapshot.values())
-    total_cash_twd = bank1 + bank2 + bank3 + bank4 + (bito + exchange_usd) * usd_twd
-    total_stocks_assets_twd = prices["0050"] * positions["0050"]
-    main_crypto_assets_usd = 0.0
-    unrealized_pnl_twd: Dict[str, float] = {}
-    for symbol in tracked_symbols:
-        if symbol in unsupported_symbols:
-            continue
-        price_label = symbol_price_labels[symbol]
-        remain_usd = prices[price_label] * positions[symbol]
-        main_crypto_assets_usd += remain_usd
-        unrealized_pnl_twd[symbol] = (remain_usd - costs[symbol]) * usd_twd
-
-    total_crypto_assets_twd = main_crypto_assets_usd * usd_twd
-    us_stocks_assets_usd = 0.0
-    for symbol in us_symbols:
-        remain_usd = prices[symbol_price_labels[symbol]] * positions[symbol]
-        us_stocks_assets_usd += remain_usd
-        unrealized_pnl_twd[symbol] = (remain_usd - costs[symbol]) * usd_twd
-    total_us_stocks_assets_twd = us_stocks_assets_usd * usd_twd
-    speculation_assets_twd = total_stocks_assets_twd + total_us_stocks_assets_twd + total_crypto_assets_twd
-    total_assets_twd = total_cash_twd + speculation_assets_twd
-    # US stock principal was moved over from the crypto side and is already inside ALL_CRYPTO_COST.
-    all_cost_twd = all_stocks_cost + all_crypto_cost - (bito + exchange_usd) * usd_twd
-    speculation_pnl_twd = speculation_assets_twd - all_cost_twd + visa * usd_twd
-    speculation_pnl_ratio = speculation_pnl_twd / all_cost_twd
-
+    prices = {PRICE_LABELS[symbol]: quotes[symbol] for symbol in priced_symbols}
+    prices["0050"] = quotes["0050"]
+    prices["USD/TWD"] = quotes[calc.USD_TWD]
     return MarketSnapshot(
         prices=prices,
-        positions=positions,
-        costs=costs,
-        unrealized_pnl_twd=unrealized_pnl_twd,
+        positions={symbol: trade.bought - trade.sold for symbol, trade in portfolio.trades.items()},
+        costs={symbol: calc.held_cost(trade) for symbol, trade in portfolio.trades.items() if symbol != "0050"},
+        unrealized_pnl_twd={symbol: dashboard.assets[symbol].pnl_twd for symbol in priced_symbols},
         unsupported_symbols=unsupported_symbols,
-        exchange_usd=exchange_usd,
-        cash_twd=total_cash_twd,
-        total_assets_twd=total_assets_twd,
-        total_crypto_assets_twd=total_crypto_assets_twd,
-        total_us_stocks_assets_twd=total_us_stocks_assets_twd,
-        all_cost_twd=all_cost_twd,
-        speculation_pnl_twd=speculation_pnl_twd,
-        speculation_pnl_ratio=speculation_pnl_ratio,
+        exchange_usd=portfolio.exchange_usd,
+        cash_twd=dashboard.cash,
+        total_assets_twd=dashboard.total_assets,
+        total_crypto_assets_twd=dashboard.categories["crypto"].value_twd,
+        total_us_stocks_assets_twd=dashboard.categories["us"].value_twd,
+        all_cost_twd=dashboard.cost,
+        speculation_pnl_twd=dashboard.pnl,
+        speculation_pnl_ratio=dashboard.pnl_ratio,
     )
 
 
@@ -899,9 +757,10 @@ def print_summary(
 
 
 def main() -> int:
+    # Arguments first, so --help and a missing --token exit before the branch switch.
+    args = parse_args()
     load_local_env(DEFAULT_ENV_FILE)
     ensure_expected_branch()
-    args = parse_args()
     output_path = Path(args.output)
     pnl_path = Path(args.pnl_file)
     state_path = Path(args.state_file)
@@ -966,7 +825,7 @@ def main() -> int:
         generated_updated = True
         pnl_updated = True
 
-    snapshot = calculate_market_snapshot(payload, pnl_path.read_text(encoding="utf-8"))
+    snapshot = sync_market_snapshot(payload, pnl_path.read_text(encoding="utf-8"), fetch_sync_prices())
     if should_write_pnl_history:
         pnl_history_summary = write_pnl_history(
             pnl_path, snapshot.speculation_pnl_twd, snapshot.speculation_pnl_ratio

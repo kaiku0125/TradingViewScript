@@ -1,7 +1,5 @@
 import unittest
-from unittest import mock
 
-import weekly_holdings_pnl_sync as weekly
 from dashboard import calc
 from dashboard.calc import Portfolio, Status, Targets, Trade
 
@@ -368,87 +366,60 @@ def assert_band_matches_status(test: unittest.TestCase, d: calc.Dashboard) -> No
             test.assertEqual(row.status is Status.OVER, outside)
 
 
-def pnl_content(banks, bito, visa, bought_0050, cost_0050, sold_0050, crypto_cost) -> str:
-    return "\n".join(
-        [
-            f"var float BANK1_AVAL = {banks[0]}",
-            f"var float BANK2_AVAL = {banks[1]}",
-            f"var float BANK3_AVAL = {banks[2]}",
-            f"var float BANK4_AVAL = {banks[3]}",
-            f"var float BITO_AVAL = {bito}",
-            f"var float VISA_AVAL = {visa}",
-            f"var float _0050_POSITION_BOUGHT = {bought_0050}",
-            f"var float _0050_COST = {cost_0050}",
-            f"var float _0050_POSITION_SOLD = {sold_0050}",
-            "var float ALL_STOCKS_COST = _0050_COST",
-            f"var float ALL_CRYPTO_COST = {crypto_cost}",
-        ]
-    )
-
-
-def sheet_payload(trades, exchange_usd) -> dict:
-    rows = [
-        {
-            "symbol": symbol,
-            "buy_qty": trade.bought,
-            "buy_cost": trade.buy_cost,
-            "sell_qty": trade.sold,
-            "sell_income": trade.sell_income,
-        }
-        for symbol, trade in trades.items()
-        if symbol != "0050"
-    ]
-    return {"holdings": rows, "usd_balances": [{"exchange": "okx", "usd_balance": exchange_usd}]}
-
-
-def fake_fetch_market_prices(prices):
-    def fetch(symbols, us_symbols):
-        quoted = {"0050": prices["0050"], "USD/TWD": prices["USD/TWD"]}
-        labels = {}
-        for symbol in symbols:
-            labels[symbol] = weekly.CRYPTO_PRICE_SOURCE_MAP[symbol][0]
-            quoted[labels[symbol]] = prices[symbol]
-        for symbol in us_symbols:
-            labels[symbol] = f"{symbol}/USD"
-            quoted[labels[symbol]] = prices[symbol]
-        return quoted, labels, []
-
-    return fetch
-
-
 class MatchesWeeklySyncTest(unittest.TestCase):
+    # What calculate_market_snapshot, the weekly sync's pre-migration code removed in T7,
+    # returned for these portfolios written as a PNLRebalance file and a sheet payload.
     CASES = {
-        "general": (GENERAL, GENERAL_BANKS, GENERAL_PRICES),
-        "sold out 0050, empty MSTR": (SOLD_OUT, SOLD_OUT_BANKS, SOLD_OUT_PRICES),
+        "general": (
+            GENERAL,
+            GENERAL_PRICES,
+            {
+                "cash": 145000.0,
+                "crypto": 2677500.0,
+                "us": 60000.0,
+                "total_assets": 2957500.0,
+                "cost": 1035001.0,
+                "pnl": 1780499.0,
+                "pnl_ratio": 1.7202872267756264,
+                "holding_pnl": {
+                    "BTC": 599970.0,
+                    "ETH": 0.0,
+                    "ADA": 300000.0,
+                    "BNB": -6000.0,
+                    "CRO": -112500.0,
+                    "MSTR": 15000.0,
+                },
+            },
+        ),
+        "sold out 0050, empty MSTR": (
+            SOLD_OUT,
+            SOLD_OUT_PRICES,
+            {
+                "cash": 200000.0,
+                "crypto": 800000.0,
+                "us": 0.0,
+                "total_assets": 1000000.0,
+                "cost": 1009959.0,
+                "pnl": -209959.0,
+                "pnl_ratio": -0.20788863706348476,
+                "holding_pnl": {"BTC": 32000.0, "ETH": 0.0, "ADA": 0.0, "BNB": 0.0, "CRO": 0.0},
+            },
+        ),
     }
 
-    def test_same_numbers_as_calculate_market_snapshot(self) -> None:
-        for name, (portfolio, banks, prices) in self.CASES.items():
+    def test_same_numbers_as_the_pre_migration_weekly_sync(self) -> None:
+        for name, (portfolio, prices, expected) in self.CASES.items():
             with self.subTest(case=name):
-                trade_0050 = portfolio.trades["0050"]
-                content = pnl_content(
-                    banks,
-                    portfolio.bito_usd,
-                    portfolio.visa_usd,
-                    trade_0050.bought,
-                    portfolio.stocks_cost_twd,
-                    trade_0050.sold,
-                    portfolio.crypto_cost_twd,
-                )
-                payload = sheet_payload(portfolio.trades, portfolio.exchange_usd)
-                with mock.patch.object(weekly, "fetch_market_prices", fake_fetch_market_prices(prices)):
-                    snapshot = weekly.calculate_market_snapshot(payload, content)
                 d = calc.compute(portfolio, prices)
 
-                self.assertEqual(d.cash, snapshot.cash_twd)
-                self.assertEqual(d.categories["crypto"].value_twd, snapshot.total_crypto_assets_twd)
-                self.assertEqual(d.categories["us"].value_twd, snapshot.total_us_stocks_assets_twd)
-                self.assertEqual(d.total_assets, snapshot.total_assets_twd)
-                self.assertEqual(d.cost, snapshot.all_cost_twd)
-                self.assertEqual(d.pnl, snapshot.speculation_pnl_twd)
-                self.assertEqual(d.pnl_ratio, snapshot.speculation_pnl_ratio)
-                self.assertTrue(snapshot.unrealized_pnl_twd)
-                for symbol, pnl in snapshot.unrealized_pnl_twd.items():
+                self.assertEqual(d.cash, expected["cash"])
+                self.assertEqual(d.categories["crypto"].value_twd, expected["crypto"])
+                self.assertEqual(d.categories["us"].value_twd, expected["us"])
+                self.assertEqual(d.total_assets, expected["total_assets"])
+                self.assertEqual(d.cost, expected["cost"])
+                self.assertEqual(d.pnl, expected["pnl"])
+                self.assertEqual(d.pnl_ratio, expected["pnl_ratio"])
+                for symbol, pnl in expected["holding_pnl"].items():
                     self.assertEqual(d.assets[symbol].pnl_twd, pnl, symbol)
 
 

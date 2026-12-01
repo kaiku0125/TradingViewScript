@@ -3,12 +3,10 @@ import re
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from unittest import mock
 
-import weekly_holdings_pnl_sync as weekly
 from dashboard import calc, snapshot, source
 from dashboard.prices import TAIPEI_TZ, Quote, QuoteStatus
-from holdings import update_holdings_pine as holdings_sync
+from tests.test_weekly_sync_migration import CRYPTO_ROWS, MSTR_ROW, pinned_template, with_blocks
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -38,28 +36,24 @@ def set_constant(content: str, name: str, literal: str) -> str:
     return updated
 
 
-def weekly_snapshot(content: str, prices) -> "weekly.MarketSnapshot":
-    payload = {
-        "holdings": holdings_sync.parse_existing_holdings(content),
-        "usd_balances": [
-            {"exchange": exchange, "usd_balance": balance}
-            for exchange, balance in holdings_sync.parse_existing_usd(content).items()
-        ],
-    }
-
-    def fetch_market_prices(symbols, us_symbols):
-        quoted = {"0050": prices["0050"], "USD/TWD": prices["USD/TWD"]}
-        labels = {}
-        for symbol in symbols:
-            labels[symbol] = weekly.CRYPTO_PRICE_SOURCE_MAP[symbol][0]
-            quoted[labels[symbol]] = prices[symbol]
-        for symbol in us_symbols:
-            labels[symbol] = f"{symbol}/USD"
-            quoted[labels[symbol]] = prices[symbol]
-        return quoted, labels, []
-
-    with mock.patch.object(weekly, "fetch_market_prices", fetch_market_prices):
-        return weekly.calculate_market_snapshot(payload, content)
+# (1 + 1e16) - 1e16 is 0 but (-1e16 + 1e16) + 1 is 1, so these banks and exchanges only
+# sum to the expected cash in the order the weekly sync used before the migration.
+SUMMATION_PAYLOAD = {
+    "holdings": CRYPTO_ROWS + [MSTR_ROW],
+    "usd_balances": [
+        {"exchange": "bybit", "usd_balance": 1.0},
+        {"exchange": "okx", "usd_balance": 1e16},
+        {"exchange": "kraken", "usd_balance": -1e16},
+    ],
+    "cash_liability": [
+        {"key": "BANK1_AVAL", "value": 1.0},
+        {"key": "BANK2_AVAL", "value": 1e16},
+        {"key": "BANK3_AVAL", "value": -1e16},
+        {"key": "BITO_AVAL", "value": 12.5},
+        {"key": "VISA_AVAL", "value": 27000},
+        {"key": "DEBT", "value": -866366},
+    ],
+}
 
 
 class PortfolioFromSourceTest(unittest.TestCase):
@@ -69,28 +63,17 @@ class PortfolioFromSourceTest(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(list(result.dashboard.assets), [asset.symbol for asset in calc.ASSETS])
 
-    def test_same_numbers_as_the_weekly_sync(self) -> None:
-        # (1 + 1e16) - 1e16 is 0 but (-1e16 + 1e16) + 1 is 1, so these catch a different summation order.
-        content = PNL_CONTENT
-        for name, literal in {
-            "BANK1_AVAL": "1.0",
-            "BANK2_AVAL": "10000000000000000.0",
-            "BANK3_AVAL": "-10000000000000000.0",
-            "BANK4_AVAL": "0.0",
-            "BYBIT_EXCHANGE_USD": "1.0",
-            "OKX_EXCHANGE_USD": "10000000000000000.0",
-            "KRAKEN_EXCHANGE_USD": "-10000000000000000.0",
-        }.items():
-            content = set_constant(content, name, literal)
+    def test_same_numbers_as_the_pre_migration_weekly_sync(self) -> None:
+        content = with_blocks(pinned_template(), SUMMATION_PAYLOAD)
 
         d = calc.compute(snapshot.portfolio_from_source(source.parse_source(content)), PRICES)
-        expected = weekly_snapshot(content, PRICES)
 
-        self.assertEqual(d.cash, expected.cash_twd)
-        self.assertEqual(d.total_assets, expected.total_assets_twd)
-        self.assertEqual(d.cost, expected.all_cost_twd)
-        self.assertEqual(d.pnl, expected.speculation_pnl_twd)
-        self.assertEqual(d.pnl_ratio, expected.speculation_pnl_ratio)
+        # What calculate_market_snapshot, removed in T7, returned for this file and payload.
+        self.assertEqual(d.cash, 410.57499999999993)
+        self.assertEqual(d.total_assets, 2065123.3769507878)
+        self.assertEqual(d.cost, 3341548.425)
+        self.assertEqual(d.pnl, -389993.62304921204)
+        self.assertEqual(d.pnl_ratio, -0.11671045079923152)
 
 
 class SnapshotJsonTest(unittest.TestCase):

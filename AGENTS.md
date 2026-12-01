@@ -185,8 +185,8 @@ This should:
   - fetch `cash_liability` from Google Sheets
   - update `generated/holdings.pine`
   - update `PNLRebalance`
-  - fetch the price of each `US` holding from Yahoo's chart endpoint (`query1.finance.yahoo.com/v8/finance/chart/{SYMBOL}`, `meta.regularMarketPrice`, sent with a browser User-Agent because the default Python one gets HTTP 429)
-  - calculate current `speculationPNL`, with the US market value included in total and speculation assets
+  - fetch all eight quotes through `dashboard/prices.py`, the same module the web dashboard uses: BTC, ETH and CRO from Coinbase, ADA and BNB from Binance, MSTR from Yahoo's chart endpoint (sent with a browser User-Agent because the default Python one gets HTTP 429), 0050 from TWSE, and USD/TWD from Yahoo `TWD=X`, falling back to the daily `open.er-api.com` rate. Every quote must succeed in that round; if any fails, the sync stops with an error before it writes the pnl history, the state file or a commit (the holdings blocks, written earlier, stay written)
+  - calculate current `speculationPNL` with `dashboard/calc.py`, with the US market value included in total and speculation assets. Holdings and exchange USD come from the sheet payload; banks, BITO, VISA, DEBT, the 0050 totals, the cost constants and the target ratios come from `PNLRebalance` after its blocks are written. Sheet crypto symbols that `dashboard/calc.py` does not know are listed as unsupported and left out of the totals
   - update pnl history
   - refresh live trade rows from Apps Script
   - update trade history artifacts from the fresh snapshot
@@ -230,13 +230,13 @@ Summarize:
 
 ## PNLRebalance Rules
 - `PNLRebalance` reads holdings from the auto-generated arrays.
-- Exchange USDT balances (`EXCHANGE_USD`) are cash, not crypto exposure. Since 2026-09-23 they are added to `totalCash` (alongside `BITO_AVAL`), excluded from `totalCryptoAssets`, and subtracted from `allCost` the same way `BITO_AVAL` is. `weekly_holdings_pnl_sync.py` mirrors this in its `speculationPNL` calculation; keep both in sync.
+- Exchange USDT balances (`EXCHANGE_USD`) are cash, not crypto exposure. Since 2026-09-23 they are added to `totalCash` (alongside `BITO_AVAL`), excluded from `totalCryptoAssets`, and subtracted from `allCost` the same way `BITO_AVAL` is. `dashboard/calc.py`, which computes `speculationPNL` for both the weekly sync and the web dashboard, mirrors this; keep it and Pine in sync.
 - For crypto assets, use the generated arrays as the canonical source.
 - The generated `symbols` array must be exactly `BTC, ETH, ADA, BNB, CRO` in that order, because per-coin values are read through the fixed `IDX_*` indexes. The script raises `runtime.error` on any other order or length, so a reordered or extended Google Sheet shows up as an error on the chart instead of silently misassigned quantities.
 - US stock holdings come from the `usSymbols` block. MSTR is looked up by name with `array.indexof`, so an empty block means a zero MSTR position and zero cost. Any `usSymbols` entry other than a single `MSTR` raises `runtime.error`. Pine prices MSTR with `NASDAQ:MSTR`.
 - Target ratios nest: CASH 20 / SPECULATION 80, and inside speculation CRYPTO 90 / TW stocks 5 / US stocks 5, with MSTR 100% of US stocks. Step 1 validates that crypto + TW + US equals 100.
-- US stock principal is not added to `allCost`, because that USD came from the crypto side and is already inside `ALL_CRYPTO_COST`. The US market value is added to `totalSpeculationAssets`, and so to total assets and `speculationPNL`. `weekly_holdings_pnl_sync.py` uses the same formula; keep both in sync.
-- Keep Pine ternaries out of `var float` lines; `weekly_holdings_pnl_sync.py` parses those lines as Python expressions to read constants.
+- US stock principal is not added to `allCost`, because that USD came from the crypto side and is already inside `ALL_CRYPTO_COST`. The US market value is added to `totalSpeculationAssets`, and so to total assets and `speculationPNL`. `dashboard/calc.py`, used by the weekly sync and the web dashboard, uses the same formula; keep it and Pine in sync.
+- Keep Pine ternaries out of `var float` lines; `pine_constants.py` parses those lines as Python expressions to read constants for the weekly sync, `check_pnl_rebalance.py` and the web dashboard.
 - Do not reintroduce `input.float(defval=runtime_value)` for generated holdings values, because Pine requires `const` defaults.
 - If manual overrides are needed, implement them as a separate switchable path instead of using runtime values as input defaults.
 
