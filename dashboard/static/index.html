@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資產儀表板</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="alerts" class="alerts" hidden></div>
+<main class="board">
+  <div id="tape" class="tape"></div>
+  <div class="side">
+    <section id="hero-total" class="hero"></section>
+    <section id="hero-pnl" class="hero pnl"></section>
+    <section id="accounts" class="pane"></section>
+    <section class="pane">
+      <h3><span>再平衡待辦</span><span id="todo-count"></span></h3>
+      <div id="todo"></div>
+    </section>
+  </div>
+  <section class="pane pane-positions">
+    <h3><span>持倉明細</span><span id="positions-note"></span></h3>
+    <div id="positions" class="pane-body"></div>
+  </section>
+  <section class="pane pane-deviation">
+    <h3><span>偏離監控</span><span id="deviation-note"></span></h3>
+    <div id="deviation" class="pane-body"></div>
+  </section>
+  <section class="pane pane-chart">
+    <h3><span>績效損益走勢</span><span id="chart-note"></span></h3>
+    <div id="chart" class="pane-body"></div>
+  </section>
+  <section class="pane pane-map">
+    <h3><span>持倉熱圖</span><span id="map-note"></span></h3>
+    <div id="map" class="pane-body"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -50,6 +50,9 @@ Other rules:
 - All holdings, weekly and pnl sync workflows target `PNLRebalance` directly through its auto-generated blocks, `var float` constants and `rdArray` history block. After any edit, `python3 check_pnl_rebalance.py` must pass; a hook runs it automatically in Claude Code.
 - The check does not compile Pine. A dashboard change is done only after the user has pasted the file into TradingView and confirmed it.
 
+## Web Dashboard
+`python3 dashboard/server.py` serves a local dashboard at `http://127.0.0.1:8787/` and opens a browser; `--no-browser` skips the browser and `--port` changes the port. It reads the `PNLRebalance` in its own clone (the parent of `dashboard/`), rereads it when the file's modification time changes, fetches quotes every 60 seconds, and writes no files. The plan and its task list are in `docs/plan/web-dashboard/README.md`; the decisions are ADRs 0004 to 0006.
+
 ## Documentation Rule
 A change and its documentation go in the same commit:
 
