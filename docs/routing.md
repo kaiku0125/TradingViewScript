@@ -32,8 +32,8 @@ Pine 腳本在本機不能編譯，所以完成條件分兩段，兩段都過才
 1. `python3 check_pnl_rebalance.py` 通過。它只確認同步腳本還讀得懂 `PNLRebalance`，判斷不了 Pine 語法和畫面。編輯 `PNLRebalance` 之後 hook 會自動跑。
 2. 使用者把檔案貼回 TradingView，確認編譯通過、畫面正確。agent 回報時給出要貼的檔案的完整路徑；在 worktree 裡改的，路徑是 worktree 裡的那一份。
 
-功能分支上的持倉和損益紀錄可能比 `update/routine` 舊，這只是數據沒更新，不影響驗證畫面和公式，不必為此合併資料。要貼最新數字時，才把 `update/routine` 併進 `develop`。
+功能分支上的持倉和損益紀錄可能比 `update/routine` 舊，這只是數據沒更新，不影響驗證畫面和公式。要貼最新數字時，在 worktree 裡把功能分支 rebase 到 `update/routine` 上。
 
 ## 把關、分支、worktree
 
-哪些動作要先問使用者、在哪裡改檔，見 `AGENTS.md` 的 Gates 和 Branches and Worktrees。開發用的 session 從功能的 worktree 啟動，不從主目錄啟動；主目錄停在 `update/routine`，跑同步和做合併。
+哪些動作要先問使用者、在哪裡改檔，見 `AGENTS.md` 的 Gates 和 Branches and Worktrees。開發用的 session 從功能的 worktree 啟動，不從主目錄啟動；主目錄停在 `update/routine`，跑同步、跑網頁儀表板，以及把做完的功能分支快轉進來。功能分支從 `update/routine` 切出，`develop` 已停用。

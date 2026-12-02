@@ -11,37 +11,47 @@ Before starting development work, pick a route from `docs/routing.md`. In short:
 Stop and ask the user before these three actions only:
 
 1. `git push`, on any branch.
-2. Merging into `develop` or into `update/routine`.
+2. Landing on `update/routine`: fast-forwarding it to a feature branch, or committing a development change directly on it. Commits made by the sync workflows are not gated.
 3. Running the real sync (`weekly_holdings_pnl_sync.py` or `/sync`) for development or testing. It sends a Telegram message, creates a Notion page and writes today's pnl record. A `/sync` the user typed and the scheduled run are not gated.
 
 Everything else proceeds without asking, including commits on a `feat/` branch, running tests and running `check_pnl_rebalance.py`. `/更新持倉` and `/更新損益` keep asking for the commit preference as their workflows describe.
 
 ## Branches and Worktrees
-Two long-lived branches. The reasons are in `docs/adr/0002-main-clone-belongs-to-sync.md`.
+One long-lived branch, `update/routine`. The reasons are in `docs/adr/0007-one-long-lived-branch.md`.
 
-- `update/routine` holds only the data commits made by the sync workflows. The main clone stays on it. The weekly sync is a Codex automation (`weekly-holdings-and-pnl-sync`, Mondays 09:00) that runs there, switches the clone to `update/routine` when it is clean and aborts when it is dirty. Use the main clone to run sync workflows and to merge; do not develop in it, and do not leave uncommitted changes in it.
-- `develop` holds the code, the docs and this development workflow. It has no directory of its own, so it stays free to check out in the main clone. Start development sessions inside a feature worktree: it is cut from `develop` and so carries the routing docs, the hook and the permission rules, which the main clone's branch does not carry until a release.
-- The main clone may be switched to `develop` briefly to merge, inspect or push. Keep it clean and switch back to `update/routine` afterwards; the next weekly sync switches a clean clone back anyway.
+- `update/routine` holds the code, the docs, this workflow and the data commits made by the sync workflows. The main clone stays on it. The weekly sync is a Codex automation (`weekly-holdings-and-pnl-sync`, Mondays 09:00) that runs there, switches the clone to `update/routine` when it is clean and aborts when it is dirty. The web dashboard also runs from the main clone, so it reads the data the sync writes.
+- Use the main clone to run sync workflows, to run the dashboard and to land finished work. Do not develop in it, and do not leave uncommitted changes in it.
+- `develop` is retired. It stays where the 2026-12-02 release left it and receives no more commits. Do not branch from it or merge into it.
 
-Do feature work in its own worktree, on a `feat/<description>` branch cut from `develop`. Run these from the main clone:
+Do feature work in its own worktree, on a `feat/<description>` branch cut from `update/routine`. Start development sessions inside that worktree.
 
 ```sh
-git worktree add .worktrees/<description> -b feat/<description> develop          # start
-git checkout develop && git merge feat/<description> && git checkout update/routine   # after verification; gated
+# from the main clone: start
+git worktree add .worktrees/<description> -b feat/<description> update/routine
+
+# inside the worktree: pick up new sync commits, and always before landing
+git rebase update/routine
+
+# from the main clone, clean and on update/routine: land after verification; gated
+git merge --ff-only feat/<description>
 git worktree remove .worktrees/<description> && git branch -d feat/<description>
 ```
 
-How the two branches meet:
+Rules for landing:
 
-- Data, `update/routine` into `develop`: only when newer data is wanted. Data on `develop` and on `feat/` branches may be stale; that does not block development or verification, so do not merge just to refresh it. A weekly sync only changes the data blocks, so this merge is clean.
-- Release, `develop` into `update/routine`: when something the real sync must run or update is ready, such as a change to the sync scripts, to the sync workflow sections of this file, or a finished feature the weekly sync feeds. Until then the real sync keeps running the versions on `update/routine`.
+- Landing is a fast-forward, so the history stays one line. When `--ff-only` refuses, `update/routine` has moved: rebase the feature branch in its worktree, run the checks again, then land.
+- Rebase only a feature branch that has not been pushed. Never rebase `update/routine`; it is pushed and the weekly sync depends on it.
+- Do not land while the weekly sync may be running (Mondays 09:00).
+- After landing a change to `dashboard/*.py`, restart the dashboard: `python3 dashboard/ctl.py off && python3 dashboard/ctl.py on --no-browser`.
+- A change that is finished in one commit and committed right away may be made on `update/routine` in the main clone. It is a landing, so it is gated.
 
 Other rules:
 
-- `.worktrees/` is ignored through `.gitignore` on `develop` and through `.git/info/exclude` locally, so it does not show up on `update/routine`.
+- To look at a feature's dashboard while the main clone's keeps running on 8787, start the worktree's copy on another port: `python3 dashboard/ctl.py on --port 8788`, and stop it with `off --port 8788`.
+- Data in a worktree is as old as its last rebase. That does not block development or verification; rebase when newer data is wanted.
+- `.worktrees/` is ignored through `.gitignore`.
 - A new worktree has no `.env.local` and no `generated/`. Copy them from the main clone when the work needs them.
 - When a file must be pasted into TradingView, report its full path. For work done in a worktree that is the copy inside the worktree.
-- A change that is finished in one commit and committed right away may be made on `develop` in the main clone, switching back to `update/routine` afterwards.
 
 ## PNLRebalance Dashboard
 `PNLRebalance` is a Pine v6 script whose only display is the dashboard, with `資產總覽` and `精簡監控` modes. The full specification of its layout, colours, columns, tooltips, privacy masking and background chart is in `docs/dashboard-spec.md`. Read it before changing the dashboard, and update it in the same commit as the change.

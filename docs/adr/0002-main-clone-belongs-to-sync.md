@@ -2,6 +2,8 @@
 
 日期：2026-11-30
 
+狀態：分支的安排由 `0007-one-long-lived-branch.md` 取代（2026-12-02）。「主目錄留給同步、開發在功能的 worktree」仍然有效；`develop` 和兩次合併的部分不再適用。
+
 ## 背景
 
 每週同步是 Codex 的排程（`weekly-holdings-and-pnl-sync`，每週一 09:00），在主目錄執行 `weekly_holdings_pnl_sync.py`。這支腳本固定在 `update/routine` 上工作：執行時不在這個分支，工作目錄乾淨就自動切過去，有未 commit 的改動就中止，跑完不會切回原本的分支。所以在主目錄切到別的分支開發，會和週一的同步互撞。
