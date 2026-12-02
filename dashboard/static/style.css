@@ -1,16 +1,51 @@
+/* 交易所黑金, the default. */
 :root {
-  --bg: #0D1119;
-  --panel: #151C28;
-  --group: #1C2534;
-  --notice: #29251E;
-  --line: #293446;
-  --text: #E5EBF5;
-  --muted: #93A3BA;
-  --green: #5CDDBA;
-  --red: #FF8294;
-  --blue: #82ADFF;
-  --amber: #EABF73;
-  --violet: #B79CFF;
+  --bg: #0B0E11;
+  --panel: #181A20;
+  --group: #1E2329;
+  --notice: #2B2511;
+  --line: #2B3139;
+  --text: #EAECEF;
+  --muted: #848E9C;
+  --green: #0ECB81;
+  --red: #F6465D;
+  --blue: #4C9AFF;
+  --amber: #F0B90B;
+  --violet: #A78BFA;
+  --band: #343B45;
+  --on-accent: #181A20;
+  --tile-text: #fff;
+  --tile-flat: #2B3139;
+  --tile-gain-0: #17302A;
+  --tile-gain-1: #0B9E66;
+  --tile-loss-0: #3A1E26;
+  --tile-loss-1: #C7364A;
+  --radius: 4px;
+  --font: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+/* 石墨極簡. THEMES in app.js lists the names the tape's switch offers. */
+:root[data-theme="graphite"] {
+  --bg: #0A0A0B;
+  --panel: #131314;
+  --group: #1B1B1E;
+  --notice: #221E16;
+  --line: #26262A;
+  --text: #EDEDEF;
+  --muted: #8B8B93;
+  --green: #6FCF97;
+  --red: #EB7A82;
+  --blue: #7AA2F7;
+  --amber: #E0AF68;
+  --violet: #BB9AF7;
+  --band: #303036;
+  --on-accent: #1B1408;
+  --tile-flat: #26262A;
+  --tile-gain-0: #1B2620;
+  --tile-gain-1: #3E8F63;
+  --tile-loss-0: #2B1D1F;
+  --tile-loss-1: #A8474F;
+  --radius: 8px;
 }
 
 * { box-sizing: border-box; }
@@ -23,16 +58,17 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font: 13px/1.5 var(--font);
   font-variant-numeric: tabular-nums;
 }
 
 .muted { color: var(--muted); }
 .gain { color: var(--green); }
 .loss { color: var(--red); }
+.warn { color: var(--amber); }
 
 .alerts { flex: none; width: 100%; max-width: 1560px; margin: 8px auto 0; padding: 0 8px; }
-.alerts div { background: var(--notice); color: var(--amber); border-radius: 6px; padding: 6px 12px; margin-bottom: 4px; white-space: pre-wrap; }
+.alerts div { background: var(--notice); color: var(--amber); border-radius: var(--radius); padding: 6px 12px; margin-bottom: 4px; white-space: pre-wrap; }
 
 .board {
   display: grid;
@@ -44,14 +80,15 @@ body {
   flex: 1;
   min-height: 0;
   grid-template-columns: 264px minmax(0, 1fr) 340px;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   grid-template-areas:
     "tape tape tape"
+    "alloc alloc alloc"
     "side pos dev"
     "side chart map";
 }
 
-.pane { background: var(--panel); border-radius: 6px; min-width: 0; overflow: hidden; }
+.pane { background: var(--panel); border-radius: var(--radius); min-width: 0; overflow: hidden; }
 .pane > h3 {
   margin: 0;
   padding: 7px 12px;
@@ -63,6 +100,8 @@ body {
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
 }
+.pane > h3 button { font: inherit; font-weight: 500; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; margin-left: 6px; cursor: pointer; }
+.pane > h3 button:hover { color: var(--text); }
 .pane-positions { grid-area: pos; }
 .pane-deviation { grid-area: dev; }
 .pane-chart { grid-area: chart; }
@@ -80,35 +119,68 @@ body {
 .detail tr.cat td { font-weight: 600; }
 .detail tr.child td:first-child { padding-left: 20px; }
 .detail td small { color: var(--muted); margin-left: 5px; font-size: 11px; font-weight: 400; }
-.detail .flag { background: var(--amber); color: #1B1408; border-radius: 3px; padding: 1px 6px; font-weight: 700; }
+.detail .flag { background: var(--amber); color: var(--on-accent); border-radius: 3px; padding: 1px 6px; font-weight: 700; }
 
 .sub { padding: 6px 12px 3px; font-size: 11px; color: var(--muted); }
 .bullet { display: grid; grid-template-columns: 52px 1fr 64px 40px; gap: 8px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 .bullet:last-child { border-bottom: 0; }
 .bullet .r { text-align: right; }
 .track { position: relative; height: 12px; background: var(--bg); border-radius: 2px; }
-.track .band { position: absolute; top: 0; bottom: 0; background: #2B3A52; }
+.track .band { position: absolute; top: 0; bottom: 0; background: var(--band); }
 .track .now { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 1px; }
 .track .tgt { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
 .chip { font-size: 11px; border-radius: 3px; text-align: center; font-weight: 600; }
-.chip.over { background: var(--amber); color: #1B1408; }
-.chip.watch { background: #3D3524; color: var(--amber); }
-.chip.ok { background: #1B3A35; color: var(--green); }
+.chip.over { background: var(--amber); color: var(--on-accent); }
+.chip.watch { background: color-mix(in srgb, var(--panel) 78%, var(--amber)); color: var(--amber); }
+.chip.ok { background: color-mix(in srgb, var(--panel) 80%, var(--green)); color: var(--green); }
 
 .map { position: absolute; inset: 6px; }
-#chart svg { position: absolute; inset: 0; display: block; }
-#chart text { fill: var(--muted); font-size: 11px; }
-#chart .mark { fill: var(--text); }
-.tile { position: absolute; padding: 4px 6px; overflow: hidden; border: 1px solid var(--panel); border-radius: 3px; color: #fff; font-size: 11px; line-height: 1.3; }
+#chart > .tv-lightweight-charts { position: absolute; inset: 0; }
+.pulse { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; pointer-events: none; z-index: 3; }
+.pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: pulse 2s ease-out infinite; }
+@keyframes pulse { from { transform: scale(1); opacity: .7; } to { transform: scale(4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pulse::after { animation: none; opacity: 0; } }
+.tile { position: absolute; padding: 4px 6px; overflow: hidden; border: 1px solid var(--panel); border-radius: 3px; color: var(--tile-text); font-size: 11px; line-height: 1.3; }
 .tile b { font-size: 13px; display: block; }
 
-.tape { grid-area: tape; display: flex; flex-wrap: wrap; align-items: center; background: var(--panel); border-radius: 6px; }
-.tape .quote { padding: 6px 14px; border-right: 1px solid var(--line); white-space: nowrap; }
-.tape .quote b { color: var(--muted); font-weight: 600; margin-right: 8px; }
-.tape .quote.stale { color: var(--amber); }
+.tape { grid-area: tape; position: relative; display: flex; align-items: center; background: var(--panel); border-radius: var(--radius); }
+.tape .quotes { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.tape .reel { display: flex; width: max-content; }
+.tape .reel.run { animation: tape var(--lap, 40s) linear infinite; }
+.tape .quotes:hover .reel.run { animation-play-state: paused; }
+@keyframes tape { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tape .quotes { overflow-x: auto; scrollbar-width: none; } }
+.tape .quote { padding: 6px 12px; border-right: 1px solid var(--line); white-space: nowrap; }
+.tape .quote b { color: var(--muted); font-weight: 600; margin-right: 6px; }
+.tape .quote i { font-style: normal; font-size: 11px; margin-left: 5px; }
+.tape .quote.stale, .tape .quote.stale span { color: var(--amber); }
 .tape .quote em { font-style: normal; font-size: 11px; margin-left: 6px; background: var(--notice); border-radius: 3px; padding: 1px 5px; }
-.tape .status { margin-left: auto; padding: 6px 14px; color: var(--muted); white-space: nowrap; }
-.tape .status .warn { color: var(--amber); }
+.tape .status { flex: none; display: flex; align-items: center; gap: 6px; padding-left: 12px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.tape .lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.tape .lamp.warn { background: var(--amber); }
+.settings { position: absolute; top: calc(100% + 6px); right: 0; z-index: 25; width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; background: var(--group); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.settings h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
+.settings .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; white-space: nowrap; }
+.settings .seg { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), 1fr); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.settings .seg::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / var(--n)); background: var(--amber); transform: translateX(calc(var(--i) * 100%)); transition: transform .22s cubic-bezier(.3, .7, .3, 1); }
+.settings .seg button { position: relative; font: inherit; color: var(--muted); background: none; border: 0; padding: 3px 10px; cursor: pointer; transition: color .22s; }
+.settings .seg button:hover { color: var(--text); }
+.settings .seg button[aria-pressed="true"] { color: var(--on-accent); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .settings .seg::before, .settings .seg button { transition: none; } }
+.settings .seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.settings .note { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); white-space: pre-line; }
+.icon-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 0 6px 0 8px; padding: 0; vertical-align: middle; color: var(--muted); background: none; border: 0; border-radius: 50%; cursor: pointer; }
+.icon-button:hover { color: var(--text); background: var(--group); }
+.icon-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+.pane-alloc { grid-area: alloc; padding: 8px 12px 10px; }
+.pane-alloc .legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.pane-alloc .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.pane-alloc .legend b { color: var(--text); font-weight: 600; margin-left: 6px; }
+.pane-alloc .legend em { font-style: normal; font-size: 11px; margin-left: auto; }
+.pane-alloc .bar { display: flex; gap: 2px; height: 10px; }
+.pane-alloc .bar i { flex-basis: 0; min-width: 2px; border-radius: 2px; }
+.pane-alloc .bar.target { height: 4px; margin-top: 3px; opacity: .4; }
 
 .side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
@@ -116,7 +188,7 @@ body {
   --accent: var(--blue);
   padding: 14px 14px 12px;
   border-top: 3px solid var(--accent);
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 var(--radius) var(--radius);
   background: color-mix(in srgb, var(--panel) 80%, var(--accent));
 }
 .hero label { color: var(--muted); font-size: 12px; display: block; }
@@ -124,21 +196,46 @@ body {
 .hero.pnl { background: color-mix(in srgb, var(--panel) 78%, var(--accent)); }
 .hero.pnl .big { font-size: 24px; }
 .hero.pnl .big small { font-size: 15px; }
+.hero label em { float: right; font-style: normal; }
+/* 卡片: the figures behind a hero's number, as three cells under it. */
+.cells { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 6px; margin-top: 10px; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
+.cells label { font-size: 11px; }
+.cells b { display: block; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cells small { display: block; font-size: 10px; }
+.cells small:empty { display: none; }
+.cells div:nth-child(2) { text-align: center; }
+.cells div:nth-child(3) { text-align: right; }
 
 .kv { display: flex; justify-content: space-between; padding: 5px 12px; border-bottom: 1px solid var(--line); }
 .kv:last-child { border-bottom: 0; }
 .kv span:first-child { color: var(--muted); }
+.kv small { font-size: 11px; margin-left: 8px; }
+
+/* The side column's summary has two layouts, chosen in the settings. 算式: #accounts adds the figures up. */
+.grp { display: flex; justify-content: space-between; padding: 6px 12px 2px; font-size: 11px; color: var(--muted); letter-spacing: .08em; background: var(--group); }
+.eq { display: grid; grid-template-columns: 12px 1fr auto; gap: 0 4px; padding: 5px 12px 6px; border-bottom: 1px solid var(--line); }
+.eq > i { font-style: normal; color: var(--muted); }
+.eq > span { color: var(--muted); }
+.eq small { font-size: 11px; margin-left: 8px; }
+.eq > b { font-weight: 400; }
+.eq .meter { grid-column: 2 / 4; display: flex; height: 3px; margin-top: 4px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.eq.sum { background: var(--group); }
+.eq.sum > span { color: var(--text); }
+.eq.sum > b { font-weight: 700; }
 
 .todo { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--notice); border-bottom: 1px solid var(--bg); }
 .todo:last-child { border-bottom: 0; }
 .todo-empty { padding: 8px 12px; }
+
+.tip { position: fixed; left: 0; top: 0; z-index: 30; max-width: 300px; padding: 7px 10px; background: var(--group); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, .45); font-size: 12px; line-height: 1.6; white-space: pre-line; pointer-events: none; }
+.detail th[data-tip] { cursor: help; }
 
 @media (max-width: 1299px) {
   .board {
     flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: "tape" "side" "pos" "dev" "chart" "map";
+    grid-template-areas: "tape" "alloc" "side" "pos" "dev" "chart" "map";
   }
   .pane-chart .pane-body, .pane-map .pane-body { min-height: 320px; }
 }

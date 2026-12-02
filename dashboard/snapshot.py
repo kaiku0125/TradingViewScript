@@ -14,7 +14,7 @@ Snapshot JSON
 - ``updated_at``: this round, ISO 8601 in Asia/Taipei. ``computed_at``: when the numbers
   were computed, null when not ready.
 - ``errors``: messages to show, in Traditional Chinese; empty when all is well.
-- ``quotes``: ``{key: {value, status, fetched_at, error}}`` keyed like
+- ``quotes``: ``{key: {value, status, fetched_at, error, change}}`` keyed like
   ``prices.QUOTE_READERS``; ``status`` is ``fresh`` / ``stale`` / ``missing``.
 - ``dashboard``: every ``calc.Dashboard`` field. Fractions stay fractions (0.36 is 36%),
   enums are their values, ``categories`` and ``assets`` are objects keyed like

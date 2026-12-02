@@ -95,7 +95,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(all(quote["status"] == "fresh" for quote in body["quotes"].values()))
         self.assertEqual(body["dashboard"], self.expected_dashboard(content))
         for field in ("total_assets", "net_worth", "pnl", "pnl_ratio", "cash", "investments", "cost",
-                      "holding_pnl_total", "realized_total", "debt", "debt_ratio", "todo_categories", "todo_assets"):
+                      "holding_pnl_total", "realized_total", "pnl_unrecorded", "debt", "debt_ratio", "todo_categories", "todo_assets"):
             self.assertIn(field, body["dashboard"])
         self.assertEqual(body["last_record"]["date"], history[-1].day.isoformat())
         self.assertEqual(body["pnl_change"], body["dashboard"]["pnl"] - history[-1].pnl_twd)
@@ -202,6 +202,7 @@ class ServerTest(unittest.TestCase):
         for path, content_type in (
             ("/", "text/html; charset=utf-8"),
             ("/app.js", "text/javascript; charset=utf-8"),
+            ("/lightweight-charts.js", "text/javascript; charset=utf-8"),
             ("/style.css", "text/css; charset=utf-8"),
         ):
             with self.subTest(path=path):

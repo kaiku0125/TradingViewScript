@@ -91,7 +91,7 @@ class SnapshotJsonTest(unittest.TestCase):
         self.assertEqual(body["computed_at"], "2026-12-01T10:49:05+08:00")
         self.assertEqual(
             body["quotes"]["BTC"],
-            {"status": "fresh", "value": 60255.945, "fetched_at": "2026-12-01T10:49:05+08:00", "error": None},
+            {"status": "fresh", "value": 60255.945, "fetched_at": "2026-12-01T10:49:05+08:00", "error": None, "change": None},
         )
         self.assertEqual(body["last_record"], {"date": last.day.isoformat(), "pnl_twd": last.pnl_twd})
         self.assertEqual(len(body["history"]), len(self.source.history))

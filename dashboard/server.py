@@ -25,7 +25,7 @@ REPO_ROOT = DASHBOARD_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from dashboard.prices import TAIPEI_TZ, PriceFeed  # noqa: E402
+from dashboard.prices import REFERENCE_READERS, TAIPEI_TZ, PriceFeed  # noqa: E402
 from dashboard.snapshot import Result, evaluate, snapshot_json  # noqa: E402
 from dashboard.source import SourceData, SourceError, load_source  # noqa: E402
 
@@ -140,7 +140,7 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     args = parser.parse_args(argv)
 
-    service = Service(SOURCE_PATH, PriceFeed())
+    service = Service(SOURCE_PATH, PriceFeed(references=REFERENCE_READERS))
     try:
         httpd = make_server(service, args.port)
     except OSError as error:

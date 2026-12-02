@@ -182,6 +182,7 @@ class Dashboard:
     pnl_ratio: Optional[float]
     holding_pnl_total: float
     realized_total: float
+    pnl_unrecorded: float
     categories: Dict[str, CategoryRow]
     assets: Dict[str, AssetRow]
     categories_by_deviation: Tuple[str, ...]
@@ -348,6 +349,9 @@ def compute(portfolio: Portfolio, prices: Mapping[str, float]) -> Dashboard:
     )
     todo_assets = tuple(row.symbol for row in assets.values() if row.status is Status.OVER)
 
+    holding_pnl_total = sum(row.pnl_twd for row in assets.values())
+    realized_total = sum(row.realized_twd for row in assets.values())
+
     return Dashboard(
         usd_twd=usd_twd,
         cash_bank_twd=portfolio.bank_twd,
@@ -361,8 +365,10 @@ def compute(portfolio: Portfolio, prices: Mapping[str, float]) -> Dashboard:
         cost=cost,
         pnl=pnl,
         pnl_ratio=ratio(pnl, cost),
-        holding_pnl_total=sum(row.pnl_twd for row in assets.values()),
-        realized_total=sum(row.realized_twd for row in assets.values()),
+        holding_pnl_total=holding_pnl_total,
+        realized_total=realized_total,
+        # Trades that were never written down: what the per-asset records leave unexplained.
+        pnl_unrecorded=pnl - holding_pnl_total - realized_total,
         categories=categories,
         assets=assets,
         categories_by_deviation=tuple(row.key for row in by_deviation),

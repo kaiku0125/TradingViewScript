@@ -98,6 +98,7 @@ class GeneralCaseTest(unittest.TestCase):
         self.assertAlmostEqual(d.pnl_ratio, 1780499 / 1035001)
         self.assertAlmostEqual(d.holding_pnl_total, 811469)
         self.assertAlmostEqual(d.realized_total, 151015)
+        self.assertAlmostEqual(d.pnl_unrecorded, 818015)
 
     def test_assets(self) -> None:
         # symbol: position, held cost, value, pnl, pnl ratio, realized, rebalance, quantity (all TWD)
@@ -224,6 +225,7 @@ class SoldOutAndEmptyMstrTest(unittest.TestCase):
         self.assertAlmostEqual(d.pnl_ratio, -209959 / 1009959)
         self.assertAlmostEqual(d.holding_pnl_total, 32000)
         self.assertAlmostEqual(d.realized_total, 102283)
+        self.assertAlmostEqual(d.pnl_unrecorded, -344242)
         self.assertEqual(d.debt_ratio, 0)
 
     def test_crypto_aggregate_and_status(self) -> None:

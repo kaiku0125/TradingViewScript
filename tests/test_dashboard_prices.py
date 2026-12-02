@@ -37,6 +37,17 @@ EXPECTED = {
     "USD/TWD": 32.8,
 }
 
+REFERENCE_RESPONSES: Dict[str, Any] = {
+    "exchange.coinbase.com/products/BTC-USD/stats": {"open": "50000.5", "last": "1"},
+    "binance.com/api/v3/ticker/24hr?symbol=ADAUSDT": {"openPrice": "0.20000000", "lastPrice": "1"},
+    "yahoo.com/v8/finance/chart/MSTR": {
+        "chart": {"result": [{"meta": {"regularMarketPrice": 80.25, "chartPreviousClose": 64.2}}]}
+    },
+    "mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_0050.tw": {
+        "msgArray": [{"z": "102.0", "y": "96.90", "o": "97.10"}]
+    },
+}
+
 
 class FakeNetwork:
     def __init__(self) -> None:
@@ -170,6 +181,49 @@ class FetchJsonTest(unittest.TestCase):
 
         self.assertTrue(all(quote.status == QuoteStatus.MISSING for quote in quotes.values()))
         self.assertIn("429", quotes["MSTR"].error)
+
+
+class ReferenceTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.responses = {**RESPONSES, **REFERENCE_RESPONSES}
+        self.failing: List[str] = []
+        references = {key: prices.REFERENCE_READERS[key] for key in ("BTC", "ADA", "MSTR", "0050")}
+        self.feed = prices.PriceFeed(fetch=self.fetch, now=lambda: START, references=references)
+
+    def fetch(self, url: str) -> Any:
+        fragment = max((fragment for fragment in self.responses if fragment in url), key=len)
+        if fragment in self.failing:
+            raise URLError("down")
+        return self.responses[fragment]
+
+    def test_change_is_the_move_from_the_reference_price(self) -> None:
+        quotes = self.feed.refresh()
+
+        self.assertAlmostEqual(quotes["BTC"].change, 60000.5 / 50000.5 - 1)  # price 24 hours ago
+        self.assertAlmostEqual(quotes["ADA"].change, 0.15 / 0.20 - 1)  # price 24 hours ago
+        self.assertAlmostEqual(quotes["MSTR"].change, 80.25 / 64.2 - 1)  # previous close
+        self.assertAlmostEqual(quotes["0050"].change, 102.0 / 96.9 - 1)  # previous close
+        self.assertIsNone(quotes["ETH"].change)  # no reference reader given
+
+    def test_failed_reference_leaves_the_quote_fresh_without_a_change(self) -> None:
+        self.failing = ["exchange.coinbase.com/products/BTC-USD/stats"]
+
+        quote = self.feed.refresh()["BTC"]
+
+        self.assertEqual((quote.status, quote.value, quote.change), (QuoteStatus.FRESH, 60000.5, None))
+
+    def test_stale_quote_keeps_its_last_change(self) -> None:
+        first = self.feed.refresh()["BTC"]
+        self.failing = ["coinbase.com/v2/prices/BTC-USD"]
+
+        quote = self.feed.refresh()["BTC"]
+
+        self.assertEqual((quote.status, quote.change), (QuoteStatus.STALE, first.change))
+
+    def test_feed_without_references_reports_no_change(self) -> None:
+        quotes = prices.PriceFeed(fetch=self.fetch, now=lambda: START).refresh()
+
+        self.assertEqual({quote.change for quote in quotes.values()}, {None})
 
 
 if __name__ == "__main__":
