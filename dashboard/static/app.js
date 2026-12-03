@@ -442,10 +442,11 @@ function renderMap(snap) {
 // The chart library takes colours as values, so read the page's palette (six-digit hex) once.
 const palette = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const chartColours = () => ({ up: palette("--green"), down: palette("--red"), grid: palette("--line"), muted: palette("--muted"), text: palette("--text") });
-// Axis labels for values already in the display currency: 萬 for TWD, k for USD.
+// Axis labels for values already in the display currency: 萬 for TWD, k for USD, always to one
+// decimal so the last-value label does not switch precision as pnl crosses 10 units.
 const axisAmount = (v) => {
   if (whole(v) === 0) return "0";
-  return currency === "USD" ? `${+(v / 1000).toFixed(Math.abs(v) < 10000 ? 1 : 0)}k` : `${+(v / 10000).toFixed(Math.abs(v) < 100000 ? 1 : 0)} 萬`;
+  return currency === "USD" ? `${+(v / 1000).toFixed(1)}k` : `${+(v / 10000).toFixed(1)} 萬`;
 };
 const rgba = (hex, alpha) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${alpha})`;
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
