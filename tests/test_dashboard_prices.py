@@ -25,7 +25,22 @@ RESPONSES: Dict[str, Any] = {
         "msgArray": [{"z": "-", "y": "96.90", "o": "97.10"}]
     },
     "open.er-api.com/v6/latest/USD": {"rates": {"TWD": 32.9}},
+    "kraken.com/0/public/Ticker?pair=XBTUSD": {"error": [], "result": {"XXBTZUSD": {"c": ["60100.0", "0.1"]}}},
+    "kraken.com/0/public/Ticker?pair=ETHUSD": {"error": [], "result": {"XETHZUSD": {"c": ["1710.0", "1"]}}},
+    "kraken.com/0/public/Ticker?pair=CROUSD": {"error": [], "result": {"CROUSD": {"c": ["0.041", "500"]}}},
+    "coingecko.com/api/v3/simple/price": {
+        "bitcoin": {"usd": 60200, "usd_24h_change": 2.0},
+        "ethereum": {"usd": 1720, "usd_24h_change": -1.0},
+        "crypto-com-chain": {"usd": 0.042, "usd_24h_change": 5.0},
+    },
 }
+# Each coin's sources in the order they are tried.
+COIN_SOURCES = {
+    "BTC": ["coinbase.com/v2/prices/BTC-USD", "kraken.com/0/public/Ticker?pair=XBTUSD"],
+    "ETH": ["coinbase.com/v2/prices/ETH-USD", "kraken.com/0/public/Ticker?pair=ETHUSD"],
+    "CRO": ["coinbase.com/v2/prices/CRO-USD", "kraken.com/0/public/Ticker?pair=CROUSD"],
+}
+COINGECKO = "coingecko.com/api/v3/simple/price"
 EXPECTED = {
     "BTC": 60000.5,
     "ETH": 1700.0,
@@ -39,6 +54,14 @@ EXPECTED = {
 
 REFERENCE_RESPONSES: Dict[str, Any] = {
     "exchange.coinbase.com/products/BTC-USD/stats": {"open": "50000.5", "last": "1"},
+    # Hourly candles with the 02:00 one missing; the current candle starts at 1_000_000 + 30 hours.
+    "kraken.com/0/public/OHLC?pair=XBTUSD": {
+        "error": [],
+        "result": {
+            "XXBTZUSD": [[1_000_000 + hour * 3600, str(50000 + hour), "0", "0", "0", "0", "0", 0] for hour in range(31) if hour != 2],
+            "last": 1_000_000 + 30 * 3600,
+        },
+    },
     "binance.com/api/v3/ticker/24hr?symbol=ADAUSDT": {"openPrice": "0.20000000", "lastPrice": "1"},
     "yahoo.com/v8/finance/chart/MSTR": {
         "chart": {"result": [{"meta": {"regularMarketPrice": 80.25, "chartPreviousClose": 64.2}}]}
@@ -53,11 +76,13 @@ class FakeNetwork:
     def __init__(self) -> None:
         self.failing: List[str] = []
         self.now = START
+        self.asked: List[str] = []
 
     def fetch(self, url: str) -> Any:
         matches = [fragment for fragment in RESPONSES if fragment in url]
         if len(matches) != 1:
             raise AssertionError(f"unexpected url {url}")
+        self.asked.append(matches[0])
         if matches[0] in self.failing:
             raise URLError("down")
         return RESPONSES[matches[0]]
@@ -81,7 +106,7 @@ class PriceFeedTest(unittest.TestCase):
     def test_failed_source_keeps_its_last_value(self) -> None:
         self.feed.refresh()
         self.network.now = START + timedelta(minutes=1)
-        self.network.failing = ["coinbase.com/v2/prices/ETH-USD"]
+        self.network.failing = COIN_SOURCES["ETH"] + [COINGECKO]
 
         quotes = self.feed.refresh()
 
@@ -94,7 +119,7 @@ class PriceFeedTest(unittest.TestCase):
 
     def test_recovered_source_is_fresh_again(self) -> None:
         self.feed.refresh()
-        self.network.failing = ["coinbase.com/v2/prices/ETH-USD"]
+        self.network.failing = COIN_SOURCES["ETH"] + [COINGECKO]
         self.feed.refresh()
         self.network.failing = []
         self.network.now = START + timedelta(minutes=2)
@@ -138,7 +163,8 @@ class PriceFeedTest(unittest.TestCase):
         quotes = prices.PriceFeed(fetch=fetch, now=lambda: START).refresh()
 
         self.assertEqual(quotes["BNB"].status, QuoteStatus.MISSING)
-        self.assertEqual(quotes["BTC"].status, QuoteStatus.MISSING)
+        # Coinbase's malformed BTC answer counts as a failure, so Kraken's price is used.
+        self.assertEqual((quotes["BTC"].status, quotes["BTC"].value), (QuoteStatus.FRESH, 60100.0))
         self.assertEqual(quotes["ETH"].status, QuoteStatus.FRESH)
 
     def test_round_fetches_together_and_stops_at_the_timeout(self) -> None:
@@ -162,6 +188,32 @@ class PriceFeedTest(unittest.TestCase):
         self.assertIn("TimeoutError", quotes["BTC"].error)
         fresh = {key for key, quote in quotes.items() if quote.status is QuoteStatus.FRESH}
         self.assertEqual(fresh, set(EXPECTED) - {"BTC"})
+
+    def test_blocked_coinbase_falls_back_to_kraken(self) -> None:
+        self.network.failing = [sources[0] for sources in COIN_SOURCES.values()]
+
+        quotes = self.feed.refresh()
+
+        self.assertEqual({key: quotes[key].value for key in COIN_SOURCES}, {"BTC": 60100.0, "ETH": 1710.0, "CRO": 0.041})
+        self.assertTrue(all(quotes[key].status is QuoteStatus.FRESH for key in COIN_SOURCES))
+        self.assertNotIn(COINGECKO, self.network.asked)
+
+    def test_coinbase_and_kraken_both_down_falls_back_to_one_coingecko_request(self) -> None:
+        self.network.failing = [source for sources in COIN_SOURCES.values() for source in sources]
+
+        quotes = self.feed.refresh()
+
+        self.assertEqual({key: quotes[key].value for key in COIN_SOURCES}, {"BTC": 60200.0, "ETH": 1720.0, "CRO": 0.042})
+        self.assertEqual(self.network.asked.count(COINGECKO), 1)
+
+    def test_every_coin_source_failing_reports_all_three(self) -> None:
+        self.network.failing = COIN_SOURCES["CRO"] + [COINGECKO]
+
+        quote = self.feed.refresh()["CRO"]
+
+        self.assertEqual(quote.status, QuoteStatus.MISSING)
+        self.assertEqual(quote.error.count("down"), 3)
+        self.assertEqual(self.network.asked.count(COINGECKO), 1)
 
 
 class FetchJsonTest(unittest.TestCase):
@@ -206,7 +258,7 @@ class ReferenceTest(unittest.TestCase):
         self.assertIsNone(quotes["ETH"].change)  # no reference reader given
 
     def test_failed_reference_leaves_the_quote_fresh_without_a_change(self) -> None:
-        self.failing = ["exchange.coinbase.com/products/BTC-USD/stats"]
+        self.failing = ["exchange.coinbase.com/products/BTC-USD/stats", "kraken.com/0/public/OHLC?pair=XBTUSD", COINGECKO]
 
         quote = self.feed.refresh()["BTC"]
 
@@ -214,11 +266,27 @@ class ReferenceTest(unittest.TestCase):
 
     def test_stale_quote_keeps_its_last_change(self) -> None:
         first = self.feed.refresh()["BTC"]
-        self.failing = ["coinbase.com/v2/prices/BTC-USD"]
+        self.failing = COIN_SOURCES["BTC"] + [COINGECKO]
 
         quote = self.feed.refresh()["BTC"]
 
         self.assertEqual((quote.status, quote.change), (QuoteStatus.STALE, first.change))
+
+    def test_kraken_reference_opens_a_day_before_the_current_candle(self) -> None:
+        self.failing = ["exchange.coinbase.com/products/BTC-USD/stats"]
+
+        quote = self.feed.refresh()["BTC"]
+
+        self.assertAlmostEqual(quote.change, 60000.5 / 50006 - 1)  # the candle 24 hours before hour 30
+
+    def test_kraken_reference_skips_back_over_a_missing_candle(self) -> None:
+        candles = self.responses["kraken.com/0/public/OHLC?pair=XBTUSD"]["result"]["XXBTZUSD"]
+        self.responses["kraken.com/0/public/OHLC?pair=XBTUSD"]["result"]["XXBTZUSD"] = [c for c in candles if c[0] < 1_000_000 + 3 * 3600] + [[1_000_000 + 26 * 3600, "1", "0", "0", "0", "0", "0", 0]]
+
+        self.assertEqual(prices.kraken_day_ago("BTC")(self.fetch), 50001.0)  # 02:00 is missing, so 01:00
+
+    def test_coingecko_reference_undoes_the_24_hour_change(self) -> None:
+        self.assertAlmostEqual(prices.coingecko_day_ago("ETH")(self.fetch), 1720 / 0.99)
 
     def test_feed_without_references_reports_no_change(self) -> None:
         quotes = prices.PriceFeed(fetch=self.fetch, now=lambda: START).refresh()

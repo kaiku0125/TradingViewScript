@@ -7,10 +7,16 @@ blocked source never blanks the others. A round waits at most
 A feed given ``references`` also reports each quote's move against a reference
 price: the previous close for 0050, MSTR and USD/TWD, the price 24 hours ago for
 the coins. A reference that fails only leaves that move empty.
+
+BTC, ETH and CRO come from Coinbase, then Kraken, then CoinGecko: the first that answers.
+CoinGecko is asked once for all three coins and the answer shared, because its free API
+refuses more than a handful of calls a minute.
 """
 
 import json
 import math
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,6 +38,14 @@ TWSE_0050_URL = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_00
 ER_API_USD_URL = "https://open.er-api.com/v6/latest/USD"
 COINBASE_STATS_URL = "https://api.exchange.coinbase.com/products/{symbol}-USD/stats"
 BINANCE_DAY_URL = "https://api.binance.com/api/v3/ticker/24hr?symbol={symbol}USDT"
+KRAKEN_TICKER_URL = "https://api.kraken.com/0/public/Ticker?pair={pair}"
+KRAKEN_HOURLY_URL = "https://api.kraken.com/0/public/OHLC?pair={pair}&interval=60"
+COINGECKO_URL = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,crypto-com-chain&vs_currencies=usd&include_24hr_change=true"
+COINGECKO_REUSE_SECONDS = 30
+
+# Coinbase symbol -> Kraken pair and CoinGecko id, the coins' fallbacks in that order.
+KRAKEN_PAIRS = {"BTC": "XBTUSD", "ETH": "ETHUSD", "CRO": "CROUSD"}
+COINGECKO_IDS = {"BTC": "bitcoin", "ETH": "ethereum", "CRO": "crypto-com-chain"}
 
 FetchJson = Callable[[str], Any]
 
@@ -60,6 +74,52 @@ def yahoo(symbol: str) -> Callable[[FetchJson], float]:
     return lambda fetch: positive_price(
         fetch(YAHOO_CHART_URL.format(symbol=symbol))["chart"]["result"][0]["meta"]["regularMarketPrice"]
     )
+
+
+def kraken_result(fetch: FetchJson, url: str) -> Any:
+    body = fetch(url)
+    if body.get("error"):
+        raise ValueError(f"Kraken: {body['error']}")
+    # The result is keyed by Kraken's own pair name (XBTUSD comes back as XXBTZUSD), next to "last".
+    return next(value for key, value in body["result"].items() if key != "last")
+
+
+def kraken(symbol: str) -> Callable[[FetchJson], float]:
+    # c is the last trade: [price, volume].
+    return lambda fetch: positive_price(kraken_result(fetch, KRAKEN_TICKER_URL.format(pair=KRAKEN_PAIRS[symbol]))["c"][0])
+
+
+class CoinGecko:
+    """One CoinGecko answer for all three coins, shared for a while.
+
+    The free API answers HTTP 429 after a handful of calls a minute, and a round asks it for
+    up to three prices and three references at once. A failure is shared the same way, so a
+    refused round does not ask again six times.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last: Optional[tuple] = None  # (fetch, monotonic time, body or exception)
+
+    def coin(self, fetch: FetchJson, symbol: str) -> Mapping[str, float]:
+        with self._lock:
+            if self._last is None or self._last[0] != fetch or time.monotonic() - self._last[1] > COINGECKO_REUSE_SECONDS:
+                try:
+                    answer: Any = fetch(COINGECKO_URL)
+                except Exception as error:
+                    answer = error
+                self._last = (fetch, time.monotonic(), answer)
+            answer = self._last[2]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer[COINGECKO_IDS[symbol]]
+
+
+COINGECKO = CoinGecko()
+
+
+def coingecko(symbol: str) -> Callable[[FetchJson], float]:
+    return lambda fetch: positive_price(COINGECKO.coin(fetch, symbol)["usd"])
 
 
 def twse_0050(fetch: FetchJson) -> float:
@@ -94,11 +154,12 @@ def first_success(*readers: Callable[[FetchJson], float]) -> Callable[[FetchJson
 
 # Quote key -> reader. Coins and MSTR are in USD (ADA and BNB in USDT), 0050 in TWD.
 QUOTE_READERS: Dict[str, Callable[[FetchJson], float]] = {
-    "BTC": coinbase("BTC"),
-    "ETH": coinbase("ETH"),
+    # Coinbase first; Kraken and then CoinGecko only when it fails (some networks block Coinbase).
+    "BTC": first_success(coinbase("BTC"), kraken("BTC"), coingecko("BTC")),
+    "ETH": first_success(coinbase("ETH"), kraken("ETH"), coingecko("ETH")),
     "ADA": binance("ADA"),
     "BNB": binance("BNB"),
-    "CRO": coinbase("CRO"),
+    "CRO": first_success(coinbase("CRO"), kraken("CRO"), coingecko("CRO")),
     "MSTR": yahoo("MSTR"),
     "0050": twse_0050,
     # Yahoo is live; open.er-api.com updates once a day.
@@ -108,6 +169,25 @@ QUOTE_READERS: Dict[str, Callable[[FetchJson], float]] = {
 
 def coinbase_day_ago(symbol: str) -> Callable[[FetchJson], float]:
     return lambda fetch: positive_price(fetch(COINBASE_STATS_URL.format(symbol=symbol))["open"])
+
+
+def kraken_day_ago(symbol: str) -> Callable[[FetchJson], float]:
+    # Hourly candles [time, open, ...], oldest first, the last one still open. The open of the candle
+    # that starts 24 hours before the current one is the price within an hour of 24 hours ago.
+    def read(fetch: FetchJson) -> float:
+        candles = kraken_result(fetch, KRAKEN_HOURLY_URL.format(pair=KRAKEN_PAIRS[symbol]))
+        start = candles[-1][0] - 86_400
+        return positive_price(next(candle[1] for candle in reversed(candles) if candle[0] <= start))
+
+    return read
+
+
+def coingecko_day_ago(symbol: str) -> Callable[[FetchJson], float]:
+    def read(fetch: FetchJson) -> float:
+        quote = COINGECKO.coin(fetch, symbol)
+        return positive_price(quote["usd"] / (1 + quote["usd_24h_change"] / 100))
+
+    return read
 
 
 def binance_day_ago(symbol: str) -> Callable[[FetchJson], float]:
@@ -126,11 +206,11 @@ def twse_0050_previous_close(fetch: FetchJson) -> float:
 
 # Quote key -> reader of the price its move is measured from.
 REFERENCE_READERS: Dict[str, Callable[[FetchJson], float]] = {
-    "BTC": coinbase_day_ago("BTC"),
-    "ETH": coinbase_day_ago("ETH"),
+    "BTC": first_success(coinbase_day_ago("BTC"), kraken_day_ago("BTC"), coingecko_day_ago("BTC")),
+    "ETH": first_success(coinbase_day_ago("ETH"), kraken_day_ago("ETH"), coingecko_day_ago("ETH")),
     "ADA": binance_day_ago("ADA"),
     "BNB": binance_day_ago("BNB"),
-    "CRO": coinbase_day_ago("CRO"),
+    "CRO": first_success(coinbase_day_ago("CRO"), kraken_day_ago("CRO"), coingecko_day_ago("CRO")),
     "MSTR": yahoo_previous_close("MSTR"),
     "0050": twse_0050_previous_close,
     "USD/TWD": yahoo_previous_close("TWD=X"),
