@@ -32,6 +32,9 @@ Snapshot JSON
   exchange rate included. ``cash`` is the same for the cash total. ``fx_twd`` is the part
   of ``pnl_twd`` the assets do not explain: USD cash and the VISA balance moving with the
   rate. The assets and ``fx_twd`` add up to ``pnl_twd``.
+- ``daily``: the dashboard's own daily records (``daily.py``), ``[{date, pnl_twd,
+  total_assets_twd, net_worth_twd, debt_twd, weights}]`` in date order, ``weights``
+  keyed like ``calc.CATEGORIES``. Empty when this server does not record.
 """
 
 from dataclasses import dataclass, fields, is_dataclass
@@ -40,6 +43,7 @@ from enum import Enum
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from dashboard import calc
+from dashboard.daily import DailyRecord
 from dashboard.prices import Quote
 from dashboard.source import BANK_CONSTANTS, PnlRecord, SourceData
 from holdings import update_holdings_pine as holdings_sync
@@ -159,16 +163,31 @@ def record_json(record: PnlRecord) -> Dict[str, Any]:
     return {"date": record.day.isoformat(), "pnl_twd": record.pnl_twd}
 
 
+def daily_json(record: DailyRecord) -> Dict[str, Any]:
+    return {
+        "date": record.day.isoformat(),
+        "pnl_twd": record.pnl_twd,
+        "total_assets_twd": record.total_assets_twd,
+        "net_worth_twd": record.net_worth_twd,
+        "debt_twd": record.debt_twd,
+        "weights": dict(record.weights),
+    }
+
+
 def snapshot_json(
     result: Optional[Result],
     current: bool,
     quotes: Mapping[str, Quote],
     source_error: Optional[str],
     updated_at: datetime,
+    daily: Sequence[DailyRecord] = (),
+    daily_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     errors: List[str] = []
     if source_error:
         errors.append(f"PNLRebalance 讀取失敗：{source_error}")
+    if daily_error:
+        errors.append(daily_error)
     missing = "、".join(missing_quotes(quotes))
     if result is None:
         state = "not_ready"
@@ -199,4 +218,5 @@ def snapshot_json(
         "history_low": record_json(low) if low else None,
         "pnl_change": result.dashboard.pnl - last_record.pnl_twd if result and last_record else None,
         "today": jsonable(result.today) if result and result.today else None,
+        "daily": [daily_json(record) for record in daily],
     }

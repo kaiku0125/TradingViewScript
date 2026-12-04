@@ -52,6 +52,7 @@ class ServerTest(unittest.TestCase):
     def setUp(self) -> None:
         workdir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, workdir)
+        self.workdir = workdir
         self.source_path = workdir / "PNLRebalance"
         shutil.copy(REPO_ROOT / "PNLRebalance", self.source_path)
         self.network = FakeNetwork()
@@ -197,6 +198,91 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(body["quotes"]["BTC"]["status"], "stale")
         self.assertEqual(body["quotes"]["BTC"]["value"], 60000.0)
         self.assertIn("down", body["quotes"]["BTC"]["error"])
+
+    def recording_service(self) -> server.Service:
+        feed = PriceFeed(fetch=self.network.fetch, now=lambda: NOW)
+        return server.Service(self.source_path, feed, now=lambda: NOW, records_path=self.records_path)
+
+    @property
+    def records_path(self) -> Path:
+        return self.workdir / "generated" / "daily_records.json"
+
+    def test_a_fresh_round_records_today(self) -> None:
+        service = self.recording_service()
+
+        service.refresh()
+
+        body = json.loads(service.snapshot_body())
+        rows = json.loads(self.records_path.read_text(encoding="utf-8"))
+        self.assertEqual([row["date"] for row in rows], ["2026-12-01"])
+        self.assertEqual(rows[0]["pnl_twd"], body["dashboard"]["pnl"])
+        self.assertEqual(rows[0]["net_worth_twd"], body["dashboard"]["net_worth"])
+        self.assertEqual(body["daily"], [{
+            "date": "2026-12-01",
+            "pnl_twd": body["dashboard"]["pnl"],
+            "total_assets_twd": body["dashboard"]["total_assets"],
+            "net_worth_twd": body["dashboard"]["net_worth"],
+            "debt_twd": body["dashboard"]["debt"],
+            "weights": {key: row["weight"] for key, row in body["dashboard"]["categories"].items()},
+        }])
+
+    def test_a_later_round_with_new_prices_replaces_the_day(self) -> None:
+        service = self.recording_service()
+        service.refresh()
+        first = json.loads(self.records_path.read_text(encoding="utf-8"))[0]["pnl_twd"]
+
+        self.addCleanup(PRICES.__setitem__, "BTC-USD", PRICES["BTC-USD"])
+        PRICES["BTC-USD"] += 1000.0
+        service.refresh()
+
+        rows = json.loads(self.records_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 1)
+        self.assertNotEqual(rows[0]["pnl_twd"], first)
+        self.assertEqual(rows[0]["pnl_twd"], json.loads(service.snapshot_body())["dashboard"]["pnl"])
+
+    def test_a_round_with_the_same_values_does_not_rewrite(self) -> None:
+        service = self.recording_service()
+        service.refresh()
+        self.records_path.unlink()
+
+        service.refresh()
+
+        self.assertFalse(self.records_path.exists())
+
+    def test_a_round_without_quotes_does_not_write(self) -> None:
+        self.network.down = True
+        service = self.recording_service()
+
+        service.refresh()
+
+        self.assertFalse(self.records_path.exists())
+
+    def test_without_a_records_path_nothing_is_written(self) -> None:
+        self.service.refresh()
+
+        self.assertEqual(self.snapshot()["daily"], [])
+        self.assertEqual([path.name for path in self.workdir.iterdir()], ["PNLRebalance"])
+
+    def test_an_unreadable_file_is_reported_and_left_alone(self) -> None:
+        self.records_path.parent.mkdir()
+        self.records_path.write_text("[{broken", encoding="utf-8")
+        service = self.recording_service()
+
+        service.refresh()
+
+        body = json.loads(service.snapshot_body())
+        self.assertEqual(self.records_path.read_text(encoding="utf-8"), "[{broken")
+        self.assertEqual(body["state"], "fresh")
+        self.assertEqual(body["daily"], [])
+        self.assertEqual(len(body["errors"]), 1)
+        self.assertTrue(body["errors"][0].startswith("每日紀錄讀取失敗"), body["errors"])
+
+    def test_records_survive_a_restart(self) -> None:
+        self.recording_service().refresh()
+
+        restarted = self.recording_service()
+
+        self.assertEqual([row["date"] for row in json.loads(restarted.snapshot_body())["daily"]], ["2026-12-01"])
 
     def test_serves_the_page_and_its_files(self) -> None:
         for path, content_type in (

@@ -8,6 +8,7 @@
 - `docs/adr/0004-pnlrebalance-is-the-single-source.md`：資料只從 `PNLRebalance` 讀
 - `docs/adr/0005-one-python-calculation-shared-with-sync.md`：計算和抓價共用、驗證方式
 - `docs/adr/0006-dashboard-uses-stdlib-only.md`：技術、啟動方式、畫面行為
+- `docs/adr/0008-daily-records-outside-pnlrebalance.md`：每日紀錄存在哪裡、誰寫
 - `docs/dashboard-spec.md`：Pine 版的畫面規格，版面和配色以它為參考
 
 ## 範圍
@@ -16,7 +17,7 @@
 
 不做（留給下一份計畫或不做）：隱私遮罩、在畫面上改目標比例和餘額、手機連線、交易標籤、警示、取代 Pine 版。
 
-原本列在不做的細部提示文字、美金顯示，以及只含配色和顯示幣別的設定面板，2026-12-01 使用者要求補上，已完成（見 ADR 0006）。開機自動啟動 2026-12-02 補上（`python3 dashboard/ctl.py autostart on`，說明在 `AGENTS.md`）。
+原本列在不做的細部提示文字、美金顯示，以及只含配色和顯示幣別的設定面板，2026-12-01 使用者要求補上，已完成（見 ADR 0006）。開機自動啟動 2026-12-02 補上（`python3 dashboard/ctl.py autostart on`，說明在 `AGENTS.md`）。2026-12-04 加上每日紀錄：主目錄的服務每天記一筆在 `generated/daily_records.json`，這是儀表板唯一會寫的檔案，見 ADR 0008。
 
 ## Prompt 範本
 
