@@ -32,5 +32,5 @@ ADR 0002 把 `update/routine` 定為只收同步的資料 commit，程式和文�
 - `update/routine` 的歷史會混著功能 commit 和每週的資料 commit。commit 標題的前綴（`[update]` 是資料，`[feat]`、`[fix]`、`[refactor]` 是開發）是分辨的依據。
 - 沒有緩衝：功能分支一快轉，下一次每週同步跑的就是新程式。所以上線前要在 worktree 裡 rebase 到最新的 `update/routine` 並跑完測試。
 - rebase 會改寫功能分支的 commit。功能分支如果為了備份先 push 過，rebase 後要強制 push，這需要使用者同意；不 push 功能分支就沒有這個問題。
-- 上線要避開週一 09:00 的同步，主目錄也必須是乾淨的，否則同步會中止。
+- 上線要避開週一 09:00 的同步，主目錄也必須是乾淨的。（2026-12-04 更正：原本寫「否則同步會中止」，不對。同步只有在主目錄不在 `update/routine`、需要切換分支時，才會因為有未 commit 的改動而中止；已經在 `update/routine` 上時照樣執行，commit 時 `git add` 會把 `PNLRebalance` 和 `trade_history/TradeHistoryLabels.pine` 留下的改動一起包進同步的 commit。見 `AGENTS.md` 的 Branches and Worktrees。）
 - 2026-12-02 之前留下的其他分支（例如從 `develop` 切出的舊功能分支）要繼續做時，先 rebase 到 `update/routine`。
