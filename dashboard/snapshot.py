@@ -24,6 +24,14 @@ Snapshot JSON
   ``history_low`` are the records with the highest and lowest pnl, the earliest one on a
   tie, null without history.
 - ``pnl_change``: ``dashboard.pnl`` minus ``last_record.pnl_twd``, null when either is missing.
+- ``today``: how much today's moves changed things, null when a quote that matters has no
+  reference (see ``today_moves``). The reference is the previous close for 0050, MSTR and
+  USD/TWD and the price 24 hours ago for the coins. ``pnl_twd`` is the pnl's change and
+  ``ratio`` that change over total assets at the reference prices. ``assets`` is
+  ``{symbol: {twd, ratio}}``, each asset's value change in TWD and its relative move,
+  exchange rate included. ``cash`` is the same for the cash total. ``fx_twd`` is the part
+  of ``pnl_twd`` the assets do not explain: USD cash and the VISA balance moving with the
+  rate. The assets and ``fx_twd`` add up to ``pnl_twd``.
 """
 
 from dataclasses import dataclass, fields, is_dataclass
@@ -38,10 +46,26 @@ from holdings import update_holdings_pine as holdings_sync
 
 
 @dataclass(frozen=True)
+class Move:
+    twd: float
+    ratio: Optional[float]
+
+
+@dataclass(frozen=True)
+class Today:
+    pnl_twd: float
+    ratio: Optional[float]
+    assets: Dict[str, Move]
+    cash: Move
+    fx_twd: float
+
+
+@dataclass(frozen=True)
 class Result:
     dashboard: calc.Dashboard
     history: Sequence[PnlRecord]
     computed_at: datetime
+    today: Optional[Today] = None
 
 
 def portfolio_from_source(source: SourceData) -> calc.Portfolio:
@@ -75,11 +99,44 @@ def missing_quotes(quotes: Mapping[str, Quote]) -> List[str]:
     return [key for key, quote in quotes.items() if quote.value is None]
 
 
+def move(now: float, before: float) -> Move:
+    return Move(now - before, calc.ratio(now - before, before))
+
+
+def today_moves(portfolio: calc.Portfolio, now: calc.Dashboard, quotes: Mapping[str, Quote]) -> Optional[Today]:
+    """The same dashboard at each quote's reference price, subtracted from the current one.
+
+    A quote without a reference counts only when it can move the pnl: the exchange rate, or
+    an asset still held. Without such a reference there is no today figure at all.
+    """
+    reference: Dict[str, float] = {}
+    for key, quote in quotes.items():
+        if quote.change is not None:
+            reference[key] = quote.value / (1 + quote.change)
+        elif key == calc.USD_TWD or now.assets[key].position != 0:
+            return None
+        else:
+            reference[key] = quote.value
+    before = calc.compute(portfolio, reference)
+    assets = {symbol: move(row.value_twd, before.assets[symbol].value_twd) for symbol, row in now.assets.items()}
+    pnl = now.pnl - before.pnl
+    return Today(
+        pnl_twd=pnl,
+        ratio=calc.ratio(pnl, before.total_assets),
+        assets=assets,
+        cash=move(now.cash, before.cash),
+        # USD cash and the VISA balance change with the rate alone; this is what the assets leave over.
+        fx_twd=pnl - sum(item.twd for item in assets.values()),
+    )
+
+
 def evaluate(source: Optional[SourceData], quotes: Mapping[str, Quote], now: datetime) -> Optional[Result]:
     if source is None or not quotes or missing_quotes(quotes):
         return None
     prices = {key: quote.value for key, quote in quotes.items()}
-    return Result(calc.compute(portfolio_from_source(source), prices), source.history, now)
+    portfolio = portfolio_from_source(source)
+    dashboard = calc.compute(portfolio, prices)
+    return Result(dashboard, source.history, now, today_moves(portfolio, dashboard, quotes))
 
 
 def jsonable(value: Any) -> Any:
@@ -141,4 +198,5 @@ def snapshot_json(
         "history_high": record_json(high) if high else None,
         "history_low": record_json(low) if low else None,
         "pnl_change": result.dashboard.pnl - last_record.pnl_twd if result and last_record else None,
+        "today": jsonable(result.today) if result and result.today else None,
     }

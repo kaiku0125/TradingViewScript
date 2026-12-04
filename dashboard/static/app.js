@@ -22,6 +22,7 @@ const SETTINGS = {
   currency: { label: "顯示幣別", choices: { TWD: "台幣", USD: "美金" } },
   range: { label: "走勢圖預設區間", choices: { all: "全部", "1y": "1 年", "6m": "6 月", "3m": "3 月" } },
   summary: { label: "資產摘要", choices: { equation: "算式", cards: "卡片" } },
+  heatmap: { label: "熱圖顏色", choices: { today: "今日漲跌", pnl: "持有報酬率" } },
 };
 // How many days of history each range choice opens the chart on; 0 is everything.
 const RANGE_DAYS = { all: 0, "1y": 365, "6m": 183, "3m": 92 };
@@ -221,15 +222,18 @@ function renderHeroes(snap) {
 
   const pnlHero = $("hero-pnl");
   pnlHero.style.setProperty("--accent", d && d.pnl < 0 ? "var(--red)" : "var(--green)");
+  const mark = (delta) => (whole(delta) === 0 ? "持平" : `${delta > 0 ? "▲" : "▼"} ${money(Math.abs(delta))}`);
   let change = "";
   if (snap.last_record && snap.pnl_change !== null) {
-    const delta = snap.pnl_change;
-    const mark = whole(delta) === 0 ? "持平" : `${delta > 0 ? "▲" : "▼"} ${money(Math.abs(delta))}`;
-    change = `較 ${monthDay(snap.last_record.date)} 紀錄 <span class="${tone(delta)}">${mark}</span>`;
+    change = `較 ${monthDay(snap.last_record.date)} 紀錄 <span class="${tone(snap.pnl_change)}">${mark(snap.pnl_change)}</span>`;
   }
+  const t = snap.today;
+  const today = !d ? "" : t
+    ? `<div class="muted"${tip(TODAY_BASIS, "百分比是占總資產的比例")}>今日 <span class="${tone(t.pnl_twd)}">${mark(t.pnl_twd)}</span> <small class="${tone(t.pnl_twd)}">${spct(t.ratio, 2)}</small></div>`
+    : `<div class="muted"${tip("有持有的資產或匯率沒抓到比較基準")}>今日 ${DASH}</div>`;
   pnlHero.innerHTML = `<label>績效損益${cards ? `<em${tip(...f.cost.note)}>成本 ${f.cost.value}</em>` : ""}</label>
     <div class="big ${d ? tone(d.pnl) : "muted"}">${d ? signed(d.pnl) : DASH} <small>${d ? spct(d.pnl_ratio, 2) : ""}</small></div>
-    <span class="muted">${change}</span>${cards ? cells([f.holding, f.realized, f.unrecorded]) : ""}`;
+    ${today}<div class="muted">${change}</div>${cards ? cells([f.holding, f.realized, f.unrecorded]) : ""}`;
 }
 
 // Pine's allocation strip: current weights on top, target weights as a thinner bar beneath.
@@ -276,6 +280,8 @@ function renderAccounts(snap) {
     ...[f.cost, f.holding, f.realized, f.unrecorded].map(kv),
   ].join("");
 }
+
+const TODAY_BASIS = "股票和匯率比昨日收盤，加密資產比 24 小時前";
 
 // The parts of a row that its cells do not print, worded once for every pane's hover note.
 const shareNote = (row) => `目前 ${pct(row.weight)}，目標 ${pct(row.target)}`;
@@ -328,6 +334,21 @@ function pnlCell(base, row) {
   return `<td class="${tone(pnl)}"${background}${tip(costNote(row))}>${whole(pnl) === 0 ? DASH : signed(pnl)}<small>${spct(ratio)}</small></td>`;
 }
 
+// How much today's moves changed a row's value, with the move as a percentage of yesterday's value.
+function todayCell(move, note) {
+  if (!move || whole(shown(move.twd)) === 0) return `<td class="muted"${tip(note)}>${DASH}</td>`;
+  return `<td class="${tone(move.twd)}"${tip(note)}>${signed(move.twd)}${move.ratio === null ? "" : `<small>${spct(move.ratio, 2)}</small>`}</td>`;
+}
+
+// A category's today: its assets added up, or for cash the rate's effect on USD cash and the VISA balance.
+function categoryToday(snap, row) {
+  const t = snap.today;
+  if (!t) return null;
+  if (row.key === "cash") return { twd: t.fx_twd, ratio: null };
+  const twd = Object.values(snap.dashboard.assets).filter((asset) => asset.category === row.key).reduce((sum, asset) => sum + t.assets[asset.symbol].twd, 0);
+  return { twd, ratio: row.value_twd - twd ? twd / (row.value_twd - twd) : null };
+}
+
 function realizedCell(v) {
   if (v === null || whole(v) === 0) return `<td class="muted">${DASH}</td>`;
   return `<td class="${tone(v)}">${signed(v)}</td>`;
@@ -335,27 +356,27 @@ function realizedCell(v) {
 
 const weightCell = (row) => `<td${tip(bandNote(row))}>${pct(row.weight)} <span class="muted">/ ${pct(row.target)}</span></td>`;
 
-function categoryRow(row) {
+function categoryRow(row, today) {
   const { name, color } = CATEGORY[row.key];
   const base = mix("var(--group)", color, 0.22);
   const heat = row.deviation === null ? 0 : Math.min(Math.abs(row.deviation) / DEVIATION_FULL, 1);
   const action = row.deviation === null ? DASH : Math.abs(row.deviation) <= 0.01 ? "維持" : row.deviation < 0 ? "增加配置" : "減少配置";
-  return `<tr class="cat" style="background:${base}"><td style="color:${color}">${name}</td><td></td><td>${amount(row.value_twd)}</td>${weightCell(row)}
+  return `<tr class="cat" style="background:${base}"><td style="color:${color}">${name}</td><td></td><td>${amount(row.value_twd)}</td>${todayCell(today, row.key === "cash" ? "美金現金和 VISA 餘額跟著匯率的增減" : "")}${weightCell(row)}
     ${deviationCell(base, row.deviation, heat, "類別容許目標上下 10 個百分點")}${pnlCell(base, row)}${realizedCell(row.realized_twd)}<td class="c"${tip(moveNote(row, "加碼", "減碼"))}>${action}</td></tr>`;
 }
 
 function cashRow(label, value, total) {
-  return `<tr class="child"><td class="muted">${label}</td><td></td><td>${amount(value)}</td><td>${total > 0 ? pct(value / total) : DASH}</td>
+  return `<tr class="child"><td class="muted">${label}</td><td></td><td>${amount(value)}</td><td class="muted">${DASH}</td><td>${total > 0 ? pct(value / total) : DASH}</td>
     <td class="muted">${DASH}</td><td class="muted">${DASH}</td><td class="muted">${DASH}</td><td class="c muted">${DASH}</td></tr>`;
 }
 
-function assetRow(row) {
+function assetRow(row, today) {
   const heat = row.relative_deviation === null ? 0 : Math.min(row.relative_deviation / row.judge_ratio, 1);
   const trade = whole(row.rebalance_twd) === 0 || row.rebalance_quantity === null ? DASH : `${row.rebalance_twd > 0 ? "買" : "賣"} ${qty(row.rebalance_quantity)}`;
   const action = row.status === "over" && trade !== DASH ? `<span class="flag">${trade}</span>` : `<span class="muted">${trade}</span>`;
   const held = row.position > 0 ? `<small>${qty(row.position)}</small>` : "";
   const holding = row.position > 0 ? `持有數量 ${row.position.toLocaleString("en-US", { maximumFractionDigits: 8 })}` : "";
-  return `<tr class="child"><td${tip(holding, costNote(row))}>${row.symbol}${held}</td><td class="muted">${price(row.symbol, row.price)}</td><td>${amount(row.value_twd)}</td>${weightCell(row)}
+  return `<tr class="child"><td${tip(holding, costNote(row))}>${row.symbol}${held}</td><td class="muted">${price(row.symbol, row.price)}</td><td>${amount(row.value_twd)}</td>${todayCell(row.position > 0 ? today : null, "")}${weightCell(row)}
     ${deviationCell("var(--panel)", row.deviation, heat, relativeNote(row))}${pnlCell("var(--panel)", row)}${realizedCell(row.realized_twd)}<td class="c"${tip(moveNote(row, "買進", "賣出"))}>${action}</td></tr>`;
 }
 
@@ -365,12 +386,12 @@ function renderPositions(snap) {
   const assets = Object.values(d.assets);
   let rows = "";
   for (const key of Object.keys(CATEGORY)) {
-    rows += categoryRow(d.categories[key]);
+    rows += categoryRow(d.categories[key], categoryToday(snap, d.categories[key]));
     if (key === "cash") rows += cashRow("台幣", d.cash_bank_twd, d.total_assets) + cashRow("美金", d.cash_usd_twd, d.total_assets);
-    for (const row of assets.filter((asset) => asset.category === key)) rows += assetRow(row);
+    for (const row of assets.filter((asset) => asset.category === key)) rows += assetRow(row, snap.today && snap.today.assets[row.symbol]);
   }
   $("positions-note").textContent = `${assets.filter((row) => row.position > 0).length} 檔持倉 · 4 類資產`;
-  $("positions").innerHTML = `<table class="detail"><thead><tr><th>資產</th><th>價格</th><th>現值</th><th${tip("占總資產的比例。分母是總資產，不是淨資產")}>目前 / 目標</th>
+  $("positions").innerHTML = `<table class="detail"><thead><tr><th>資產</th><th>價格</th><th>現值</th><th${tip("今天的漲跌讓現值增減多少，含匯率，小字是漲跌幅", TODAY_BASIS, "現金那列是美金現金和 VISA 餘額跟著匯率的增減")}>今日</th><th${tip("占總資產的比例。分母是總資產，不是淨資產")}>目前 / 目標</th>
       <th${tip("目前占比 − 目標占比，單位是百分點", "底色愈深愈接近提示門檻，最深就是已經到了", "個別資產看相對偏離 ÷ 門檻，類別看偏離 ÷ 10 個百分點")}>偏離</th>
       <th${tip("現值 − 持有成本，小字是持有報酬率", "底色在報酬率正負 30% 時最深")}>持有損益</th><th${tip("已經賣出的部分賺或賠多少")}>已實現</th>
       <th class="c"${tip("回到目標占比要買賣的數量", "相對偏離達提示門檻時用琥珀色標出：加密資產 15%，股票 30%", "滑到各列看金額")}>再平衡</th></tr></thead>
@@ -413,28 +434,36 @@ function treemap(items, x, y, w, h, out) {
   return out;
 }
 
-function tileColor(ratio) {
-  if (ratio === null) return "var(--tile-flat)";
+// The moves at which a tile's colour is fullest: [gain, loss].
+const TILE_FULL = { today: [0.05, 0.05], pnl: [0.3, 0.5] };
+
+function tileColor(ratio, [gain, loss]) {
+  if (ratio === null || ratio === undefined) return "var(--tile-flat)";
   return ratio >= 0
-    ? mix("var(--tile-gain-0)", "var(--tile-gain-1)", Math.min(ratio / 0.3, 1))
-    : mix("var(--tile-loss-0)", "var(--tile-loss-1)", Math.min(-ratio / 0.5, 1));
+    ? mix("var(--tile-gain-0)", "var(--tile-gain-1)", Math.min(ratio / gain, 1))
+    : mix("var(--tile-loss-0)", "var(--tile-loss-1)", Math.min(-ratio / loss, 1));
 }
 
 function renderMap(snap) {
   const d = snap.dashboard;
   if (!d) return waiting("map", "map-note");
-  const items = [{ label: "現金", size: d.cash, weight: d.categories.cash.weight, ratio: null, note: "" }]
-    .concat(Object.values(d.assets).map((row) => ({ label: row.symbol, size: row.value_twd, weight: row.weight, ratio: row.pnl_ratio, note: `持有損益 ${signed(row.pnl_twd)}` })))
-    .filter((item) => item.size > 0)
-    .sort((a, b) => b.size - a.size);
-  $("map-note").textContent = "面積 = 現值 · 顏色 = 持有報酬率";
+  const t = settings.heatmap === "today" ? snap.today : null;
+  const byDay = settings.heatmap === "today";
+  const cash = { label: "現金", size: d.cash, weight: d.categories.cash.weight, ratio: t ? t.cash.ratio : null, note: t ? `今日 ${signed(t.cash.twd)}，美金部分跟著匯率` : "" };
+  const assets = Object.values(d.assets).map((row) => {
+    if (!byDay) return { label: row.symbol, size: row.value_twd, weight: row.weight, ratio: row.pnl_ratio, note: `持有損益 ${signed(row.pnl_twd)}` };
+    const move = t && t.assets[row.symbol];
+    return { label: row.symbol, size: row.value_twd, weight: row.weight, ratio: move ? move.ratio : null, note: move ? `今日 ${signed(move.twd)}，含匯率` : "沒抓到比較基準" };
+  });
+  const items = [cash].concat(assets).filter((item) => item.size > 0).sort((a, b) => b.size - a.size);
+  $("map-note").textContent = byDay ? "面積 = 現值 · 顏色 = 今日漲跌" : "面積 = 現值 · 顏色 = 持有報酬率";
   if (!items.length) {
     $("map").innerHTML = `<div class="empty muted">沒有持倉</div>`;
     return;
   }
   const tiles = treemap(items, 0, 0, 100, 100, []).map((t) => {
-    const lines = [pct(t.weight)].concat(t.ratio === null ? [] : [spct(t.ratio)]).join("<br>");
-    return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio)}"><b>${t.label}</b>${lines}</div>`;
+    const lines = [pct(t.weight)].concat(t.ratio === null ? [] : [spct(t.ratio, byDay ? 2 : 1)]).join("<br>");
+    return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio, TILE_FULL[settings.heatmap])}"><b>${t.label}</b>${lines}</div>`;
   });
   $("map").innerHTML = `<div class="map">${tiles.join("")}</div>`;
 }

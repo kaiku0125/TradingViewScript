@@ -93,6 +93,66 @@ class PortfolioFromSourceTest(unittest.TestCase):
         self.assertEqual(d.pnl_ratio, -0.11671045079923152)
 
 
+def quotes_with_changes(changes):
+    return {key: Quote(QuoteStatus.FRESH, value, NOW, None, changes.get(key)) for key, value in PRICES.items()}
+
+
+ALL_MOVE = {key: 0.0 for key in PRICES}
+
+
+class TodayTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.source = source.parse_source(PNL_CONTENT)
+
+    def today(self, changes):
+        return snapshot.evaluate(self.source, quotes_with_changes(changes), NOW).today
+
+    def test_flat_day_is_zero(self) -> None:
+        today = self.today(ALL_MOVE)
+
+        self.assertAlmostEqual(today.pnl_twd, 0)
+        self.assertAlmostEqual(today.assets["BTC"].twd, 0)
+        self.assertAlmostEqual(today.fx_twd, 0)
+
+    def test_a_coin_move_is_its_value_change_and_nothing_else(self) -> None:
+        now = snapshot.evaluate(self.source, quotes_with_changes(ALL_MOVE), NOW).dashboard
+        today = self.today({**ALL_MOVE, "BTC": 0.25})
+
+        btc = now.assets["BTC"].value_twd
+        self.assertAlmostEqual(today.assets["BTC"].twd, btc - btc / 1.25, places=6)
+        self.assertAlmostEqual(today.assets["BTC"].ratio, 0.25)
+        self.assertAlmostEqual(today.pnl_twd, today.assets["BTC"].twd, places=6)
+        self.assertAlmostEqual(today.assets["ETH"].twd, 0)
+
+    def test_the_rate_moves_usd_assets_and_usd_cash(self) -> None:
+        today = self.today({**ALL_MOVE, "USD/TWD": 0.01})
+
+        self.assertAlmostEqual(today.assets["0050"].twd, 0)
+        self.assertGreater(today.assets["BTC"].twd, 0)
+        self.assertAlmostEqual(today.assets["BTC"].ratio, 0.01)
+        self.assertAlmostEqual(today.pnl_twd, sum(item.twd for item in today.assets.values()) + today.fx_twd, places=6)
+
+    def test_a_missing_reference_for_a_held_asset_leaves_no_today(self) -> None:
+        self.assertIsNone(self.today({key: 0.0 for key in PRICES if key != "BTC"}))
+        self.assertIsNone(self.today({key: 0.0 for key in PRICES if key != "USD/TWD"}))
+
+    def test_a_missing_reference_for_an_asset_not_held_is_ignored(self) -> None:
+        sold_out = [symbol for symbol, row in snapshot.evaluate(self.source, fresh_quotes(), NOW).dashboard.assets.items() if row.position == 0]
+        self.assertTrue(sold_out, "the current file holds every asset; pick another case")
+        today = self.today({key: 0.01 for key in PRICES if key not in sold_out})
+
+        self.assertIsNotNone(today)
+        self.assertAlmostEqual(today.assets[sold_out[0]].twd, 0)
+
+    def test_today_in_the_snapshot(self) -> None:
+        result = snapshot.evaluate(self.source, quotes_with_changes({**ALL_MOVE, "ETH": -0.1}), NOW)
+
+        body = json.loads(json.dumps(snapshot.snapshot_json(result, True, quotes_with_changes({}), None, NOW)))
+
+        self.assertAlmostEqual(body["today"]["assets"]["ETH"]["ratio"], -0.1)
+        self.assertEqual(set(body["today"]), {"pnl_twd", "ratio", "assets", "cash", "fx_twd"})
+
+
 class SnapshotJsonTest(unittest.TestCase):
     def setUp(self) -> None:
         self.source = source.parse_source(PNL_CONTENT)
