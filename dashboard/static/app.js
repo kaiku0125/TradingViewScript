@@ -515,6 +515,14 @@ function createPnlChart(box) {
     timeScale: { borderVisible: false, minBarSpacing: 0.02 },
     localization: { locale: "zh-TW", dateFormat: "yyyy-MM-dd", priceFormatter: axisAmount },
   });
+  // The dashboard's own daily records, faint and under the weekly line; added first so it draws beneath.
+  const daily = chart.addSeries(LC.LineSeries, {
+    lineWidth: 1,
+    color: rgba(CHART.muted, 0.7),
+    lastValueVisible: false,
+    priceLineVisible: false,
+    crosshairMarkerVisible: false,
+  });
   const history = chart.addSeries(LC.BaselineSeries, {
     baseValue: { type: "price", price: 0 },
     lineWidth: 2,
@@ -542,7 +550,7 @@ function createPnlChart(box) {
   };
   $("chart-fit").onclick = fit;
   box.ondblclick = fit;
-  const state = { chart, history, live, pulse, fit, colours: CHART, count: 0, latest: null, marks: LC.createSeriesMarkers(history, []), records: [], note: "" };
+  const state = { chart, history, daily, live, pulse, fit, colours: CHART, count: 0, latest: null, marks: LC.createSeriesMarkers(history, []), records: [], note: "" };
   // The first record is where the data starts. Zooming out stops at the whole history, and dragging right
   // stops with the same small margin before the first record at any zoom.
   chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
@@ -608,8 +616,11 @@ function renderChart(snap) {
   const now = snap.dashboard && today > last.date ? { time: today, value: shown(snap.dashboard.pnl) } : null;
   pnlChart.records = snap.history;
   pnlChart.note = `${snap.history.length} 筆紀錄 · 最後 ${monthDay(last.date)}`;
-  const points = dailySeries(snap.history, now ? today : last.date);
+  const end = now ? today : last.date;
+  const points = dailySeries(snap.history, end);
   pnlChart.history.setData(points);
+  const days = snap.daily.filter((record) => record.date >= snap.history[0].date && record.date <= end);
+  pnlChart.daily.setData(days.length ? dailySeries(days, end) : []);
   pnlChart.count = points.length;
   pnlChart.live.setData(now ? [{ time: last.date, value: shown(last.pnl_twd) }, now] : []);
   if (now) pnlChart.live.applyOptions({ color: now.value >= 0 ? CHART.up : CHART.down });
