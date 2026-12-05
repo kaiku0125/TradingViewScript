@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<title>資產總覽 · 投資組合</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0d1217;
+  --panel:#151c22;
+  --line:#2a333b;
+  --soft:#202a32;
+  --text:#ecf1f2;
+  --muted:#a0acb5;
+  --dim:#82919d;
+  --mint:#70dec1;
+  --red:#ff8291;
+  --gold:#ebba65;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --num:"Avenir Next",Inter,-apple-system,BlinkMacSystemFont,sans-serif;
+}
+* {
+  box-sizing:border-box;
+}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:14px/1.5 var(--font);
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+button,a,select {
+  font:inherit;
+}
+button {
+  color:inherit;
+  cursor:pointer;
+}
+a {
+  color:inherit;
+  text-decoration:none;
+}
+button:focus-visible,a:focus-visible,select:focus-visible,canvas:focus-visible {
+  outline:2px solid var(--mint);
+  outline-offset:3px;
+}
+button {
+  border:0;
+  background:none;
+}
+button:disabled {
+  cursor:default;
+}
+h1,h2,h3,p {
+  margin:0;
+}
+.num,strong,td {
+  font-variant-numeric:tabular-nums;
+}
+.num {
+  font-family:var(--num);
+}
+.muted {
+  color:var(--muted);
+}
+.gain {
+  color:var(--mint);
+}
+.loss {
+  color:var(--red);
+}
+.gold {
+  color:var(--gold);
+}
+[hidden] {
+  display:none!important;
+}
+.ico {
+  width:18px;
+  height:18px;
+  display:inline-block;
+  flex:none;
+  vertical-align:middle;
+  stroke:currentColor;
+  stroke-width:1.7;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill:none;
+}
+html {
+  scroll-padding-top:68px;
+  scroll-padding-bottom:calc(92px + env(safe-area-inset-bottom));
+}
+.market-header {
+  position:sticky;
+  top:0;
+  z-index:8;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:6px clamp(12px,2.4vw,40px);
+  background:#11171c;
+  border-bottom:1px solid #2b3339;
+}
+.market-label {
+  flex:none;
+  font-size:12px;
+  font-weight:650;
+  color:#d8dee2;
+}
+.tape-window {
+  min-width:0;
+  flex:1;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.tape-window::-webkit-scrollbar { display:none; }
+.tape-window:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.tape-track,.quote-list,.quote { display:flex; align-items:center; }
+.tape-track { width:max-content; }
+.quote-list { margin:0; padding:0; list-style:none; flex:none; }
+.quote {
+  gap:7px;
+  padding:3px 14px;
+  border-left:1px solid #2e3840;
+  white-space:nowrap;
+  font:550 13px/1.5 var(--num);
+}
+.quote b { color:#c7d0d7; font-weight:700; }
+.quote small { font-size:11px; font-weight:600; }
+.tape-track.hide-change small { display:none; }
+.tape-window.running { overflow:hidden; }
+.tape-window.running .tape-track { animation:tape-slide var(--lap) linear infinite; }
+@keyframes tape-slide { to { transform:translateX(-50%); } }
+@media(hover:hover) {
+  .tape-window:hover .tape-track { animation-play-state:paused; }
+}
+.tape-window:focus-within .tape-track { animation-play-state:paused; }
+.snapshot-time {
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:#adb8c1;
+  white-space:nowrap;
+  font-size:12px;
+}
+.snapshot-time::before {
+  content:'';
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#e8bc60;
+}
+.gear {
+  width:34px;
+  height:34px;
+  flex:none;
+  display:grid;
+  place-items:center;
+  border:1px solid #364149;
+  border-radius:50%;
+  color:#c7d0d7;
+}
+.gear:hover,.gear[aria-expanded=true] { color:#fff; background:#2b333a; }
+.settings-panel {
+  position:absolute;
+  top:calc(100% + 8px);
+  right:clamp(10px,2.4vw,40px);
+  width:min(296px,calc(100vw - 20px));
+  padding:18px;
+  border:1px solid #3b444a;
+  border-radius:16px;
+  background:#1b2126;
+  box-shadow:0 16px 40px #0006;
+}
+.settings-panel h2 { font-size:16px; }
+.setting-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:14px 0;
+  border-bottom:1px solid var(--line);
+  font-size:13px;
+  cursor:pointer;
+}
+.setting-row input {
+  appearance:none;
+  margin:0;
+  width:36px;
+  height:22px;
+  border-radius:99px;
+  background:#3c454c;
+  display:grid;
+  align-items:center;
+  padding:3px;
+  cursor:pointer;
+}
+.setting-row input::before {
+  content:'';
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  background:#d8dfe3;
+}
+.setting-row input:checked { background:#f2ce57; }
+.setting-row input:checked::before { background:#2c2616; transform:translateX(14px); }
+.setting-row input:focus-visible { outline:2px solid white; outline-offset:3px; }
+.settings-panel .sub { display:block; margin-top:12px; }
+.bottom-nav {
+  position:fixed;
+  z-index:7;
+  left:50%;
+  bottom:calc(18px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:calc(100% - 16px);
+  padding:5px;
+  display:flex;
+  align-items:stretch;
+  gap:2px;
+  background:#0b1014;
+  border:1px solid #394046;
+  border-radius:999px;
+  box-shadow:0 7px 28px #0009, inset 0 1px 0 #ffffff08;
+}
+.bottom-nav a {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:1 1 auto;
+  gap:8px;
+  min-height:44px;
+  padding:0 clamp(10px,1.35vw,23px);
+  white-space:nowrap;
+  border-radius:999px;
+  color:#a9afb3;
+  font-size:15px;
+  font-weight:650;
+}
+.bottom-nav a:hover { color:#fff; background:#1b2024; }
+.bottom-nav a[aria-current=page] { background:#303438; color:#fff; }
+.bottom-nav a:focus-visible { outline-offset:-2px; outline-color:#f4cf51; }
+.nav-count {
+  min-width:22px;
+  height:21px;
+  padding:0 5px;
+  display:inline-grid;
+  place-items:center;
+  border-radius:99px;
+  background:#2e3337;
+  color:#cdd1d4;
+  font:700 12px/1 var(--num);
+}
+.bottom-nav a[aria-current=page] .nav-count { background:#f4cf51; color:#181711; }
+.aligned,.panel-title,.tools,.legendline {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.content {
+  max-width:1510px;
+  margin:auto;
+  padding:26px clamp(18px,2.4vw,44px);
+}
+.page-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-end;
+  gap:15px;
+  margin-bottom:20px;
+}
+.page-head h1 {
+  font-size:clamp(26px,2.2vw,38px);
+  line-height:1.25;
+  letter-spacing:.025em;
+}
+.page-head p {
+  color:var(--muted);
+  margin-top:7px;
+  font-size:13px;
+}
+.text-link {
+  color:var(--mint);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-weight:600;
+  font-size:13px;
+  padding:5px 0;
+}
+.text-link:hover {
+  text-decoration:underline;
+}
+.text-link .ico {
+  width:15px;
+}
+.panel,.kpi {
+  border:1px solid var(--line);
+  background:var(--panel);
+  border-radius:12px;
+  min-width:0;
+}
+.panel {
+  padding:19px 21px;
+}
+.panel-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:16px;
+}
+.panel-title .ico {
+  color:var(--mint);
+  width:17px;
+}
+.panel h2 {
+  font-size:17px;
+  letter-spacing:.025em;
+}
+.sub {
+  color:var(--muted);
+  font-size:12px;
+}
+.kpis {
+  display:grid;
+  grid-template-columns:1.2fr 1fr 1fr 1fr;
+  gap:12px;
+  margin-bottom:16px;
+}
+.kpi {
+  padding:17px 20px 15px;
+}
+.kpi.hero {
+  border-top:2px solid var(--red);
+  padding-top:16px;
+}
+.kpi-label {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  color:#b8c2ca;
+  font-size:13px;
+  font-weight:600;
+}
+.kpi-label .ico {
+  width:16px;
+  height:16px;
+  color:#82929d;
+}
+.kpi .big {
+  font:650 clamp(23px,2.15vw,42px)/1.2 var(--num);
+  letter-spacing:-.045em;
+  margin:11px 0 6px;
+  white-space:nowrap;
+}
+.metric-note {
+  font-size:12px;
+  color:var(--muted);
+}
+.return-chip {
+  display:inline-block;
+  background:#39252e;
+  color:var(--red);
+  font-weight:650;
+  border-radius:4px;
+  padding:1px 6px;
+  margin-right:6px;
+}
+.main-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1.85fr) minmax(260px,1fr);
+  gap:16px;
+  margin-bottom:16px;
+}
+.chart-panel {
+  display:flex;
+  flex-direction:column;
+}
+.seg {
+  display:inline-flex;
+  align-items:center;
+  border:1px solid var(--line);
+  background:#10161c;
+  padding:3px;
+  border-radius:7px;
+  gap:1px;
+}
+.seg button {
+  border-radius:4px;
+  padding:4px 9px;
+  font-size:12px;
+  white-space:nowrap;
+  color:var(--muted);
+}
+.seg button:hover {
+  color:var(--text);
+}
+.seg button[aria-pressed=true] {
+  color:#f5f7f8;
+  background:#2c3841;
+}
+.chart-read {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:23px;
+  color:var(--muted);
+  font-size:12px;
+}
+.chart-read strong {
+  font-family:var(--num);
+  font-size:15px;
+}
+.chart-wrap {
+  position:relative;
+  min-height:176px;
+  flex:1;
+}
+canvas {
+  display:block;
+  width:100%;
+  height:100%;
+  position:absolute;
+  inset:0;
+  touch-action:pan-y;
+}
+.chart-foot {
+  padding-top:6px;
+  color:var(--dim);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:11px;
+}
+.keyline {
+  height:2px;
+  width:16px;
+  background:var(--mint);
+}
+.keyline.red {
+  background:var(--red);
+  margin-left:5px;
+}
+.cat-dot {
+  display:inline-block;
+  width:8px;
+  height:8px;
+  background:var(--cat);
+  border-radius:2px;
+  flex:none;
+}
+.stack {
+  height:15px;
+  display:flex;
+  overflow:hidden;
+  border-radius:4px;
+  gap:0;
+  background:var(--soft);
+}
+.stack span {
+  display:block;
+  min-width:0;
+  background:var(--cat);
+}
+.bar-line .stack span {
+  display:grid;
+  place-items:center;
+  color:#151b1e;
+  font:700 12px var(--num);
+  overflow:hidden;
+}
+.bar-line .stack span.narrow-label {
+  font-size:10px;
+}
+@media(max-width:1150px) {
+  .bar-line .narrow-label b {
+    visibility:hidden;
+  }
+}
+.stack span+span {
+  box-shadow:inset 2px 0 var(--panel);
+}
+.alloc-stats {
+  margin-bottom:12px;
+}
+.alloc-stats strong {
+  font:650 27px var(--num);
+  letter-spacing:-.05em;
+  margin-right:5px;
+}
+.alloc-list {
+  margin-top:14px;
+}
+.alloc-row {
+  display:grid;
+  grid-template-columns:1fr auto 17px;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  padding:8px 0;
+  border-bottom:1px solid var(--line);
+  text-align:left;
+}
+.alloc-row:last-child {
+  border-bottom:0;
+}
+.alloc-row:hover {
+  background:#1c272d;
+}
+.alloc-row .ico {
+  width:13px;
+  color:var(--dim);
+}
+.alloc-row .name,.cat-name {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+}
+.table-wrap {
+  overflow:auto;
+}
+tr[data-route] {
+  cursor:pointer;
+}
+.tbl {
+  width:100%;
+  border-collapse:collapse;
+  text-align:right;
+  white-space:nowrap;
+}
+.tbl th {
+  font-size:11px;
+  color:var(--muted);
+  font-weight:500;
+  padding:8px 13px;
+  background:#11181e;
+}
+.tbl td {
+  padding:9px 13px;
+  border-bottom:1px solid var(--line);
+  font-family:var(--num);
+  font-size:14px;
+}
+.tbl th:first-child,.tbl td:first-child {
+  text-align:left;
+}
+.tbl tr:last-child td {
+  border-bottom:0;
+}
+.holdings tbody tr:hover,.category-table tbody tr:hover {
+  background:#1c282e;
+}
+.tick-button {
+  padding:4px 0;
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  font-weight:650;
+}
+.sym {
+  width:30px;
+  height:30px;
+  display:inline-grid;
+  place-items:center;
+  border-radius:9px;
+  font:700 14px var(--num);
+  background:var(--tint);
+  color:var(--ink);
+}
+.sym.wide {
+  font-size:10px;
+}
+.caret {
+  color:var(--dim);
+  width:14px!important;
+}
+.filter {
+  color:var(--text);
+  border:1px solid var(--line);
+  background:#141d23;
+  border-radius:6px;
+  padding:5px 8px;
+  font-size:12px;
+}
+.tools {
+  gap:12px;
+}
+.card-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1.65fr) minmax(275px,1fr);
+  gap:16px;
+  align-items:start;
+}
+.compare {
+  margin-bottom:16px;
+}
+.bar-line {
+  display:grid;
+  grid-template-columns:55px 1fr;
+  gap:12px;
+  align-items:center;
+  margin:17px 0;
+}
+.bar-line .stack {
+  height:27px;
+}
+.bar-line b {
+  font-size:13px;
+}
+.legendline {
+  gap:18px;
+  flex-wrap:wrap;
+  color:var(--muted);
+  font-size:12px;
+}
+.legendline span {
+  display:inline-flex;
+  gap:6px;
+  align-items:center;
+}
+.category-table td {
+  padding:15px 9px;
+}
+.category-table tr.selected {
+  background:#233029;
+}
+.category-table tr.selected td:first-child {
+  box-shadow:inset 3px 0 var(--gold);
+}
+.category-table tr.selected .tick-button {
+  color:var(--gold);
+}
+.detail-title {
+  font-size:26px;
+  margin:6px 0 16px;
+}
+.detail-big {
+  font:650 clamp(28px,3vw,46px)/1.2 var(--num);
+  letter-spacing:-.045em;
+}
+.detail-big small {
+  font:550 12px var(--font);
+  color:var(--muted);
+  letter-spacing:0;
+}
+.divider {
+  height:1px;
+  background:var(--line);
+  margin:17px 0;
+}
+.ledger {
+  margin:0;
+}
+.ledger div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:9px 0;
+  border-bottom:1px solid var(--line);
+}
+.ledger div:last-child {
+  border:0;
+}
+.ledger dt {
+  color:var(--muted);
+}
+.ledger dd {
+  margin:0;
+  text-align:right;
+  font-weight:650;
+}
+.mini-title {
+  font-size:14px;
+  margin:0 0 8px;
+}
+.action-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:9px 0;
+  color:#dce4e8;
+}
+.action-row b {
+  font-family:var(--num);
+}
+.action-row+.action-row {
+  border-top:1px solid var(--line);
+}
+.map-grid {
+  grid-template-columns:minmax(0,1.95fr) minmax(250px,1fr);
+}
+.map {
+  position:relative;
+  width:100%;
+  height:clamp(335px,35vw,535px);
+  overflow:hidden;
+  border-radius:6px;
+  background:#10171c;
+}
+.tile {
+  position:absolute;
+  border:2px solid var(--panel);
+  border-radius:5px;
+  overflow:hidden;
+  text-align:left;
+  padding:clamp(5px,1vw,18px);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:flex-start;
+  color:#fff;
+  line-height:1.25;
+}
+.tile[aria-pressed=true] {
+  box-shadow:inset 0 0 0 2px #f7eaca;
+}
+.tile:hover {
+  filter:brightness(1.12);
+}
+.tile:focus-visible {
+  outline-offset:-5px;
+  z-index:1;
+}
+.tile b {
+  font:700 clamp(14px,1.9vw,35px)/1.2 var(--num);
+}
+.tile span {
+  font-size:clamp(12px,1.12vw,19px);
+  margin-top:3px;
+}
+.tile small {
+  font:500 clamp(11px,.9vw,15px) var(--num);
+  opacity:.9;
+}
+.map-foot {
+  margin-top:15px;
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  font-size:11px;
+  color:var(--muted);
+}
+.scale {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.scale i {
+  width:60px;
+  height:5px;
+  border-radius:3px;
+  background:linear-gradient(90deg,#b44854,#51606b,#377b65);
+}
+.section-gap {
+  margin-top:16px;
+}
+.eyebrow {
+  font-size:12px;
+  color:var(--muted);
+}
+.nudge {
+  padding:11px 0 0;
+  color:var(--muted);
+  font-size:12px;
+}
+.select-label {
+  display:flex;
+  gap:7px;
+  align-items:center;
+  color:var(--muted);
+  font-size:12px;
+}
+.warn-strip {
+  color:var(--gold);
+}
+.mobile-label {
+  display:none;
+}
+.sr-only {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+  border:0;
+}
+@media(min-width:1550px) {
+  .content {
+    padding-top:36px;
+  }
+  .kpi {
+    padding:22px 24px;
+  }
+  .kpi.hero {
+    padding-top:21px;
+  }
+  .main-grid .panel {
+    padding:24px;
+  }
+  .chart-wrap {
+    min-height:230px;
+  }
+  .alloc-row {
+    padding:10px 0;
+  }
+}
+@media(max-width:1150px) {
+  .content {
+    padding:21px 18px;
+  }
+  .panel {
+    padding:16px;
+  }
+  .main-grid,.card-grid {
+    gap:12px;
+  }
+  .main-grid {
+    grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);
+  }
+  .kpi {
+    padding:14px 12px;
+  }
+  .kpi.hero {
+    padding-top:13px;
+  }
+  .kpis {
+    gap:8px;
+  }
+  .kpi .big {
+    font-size:24px;
+  }
+  .card-grid {
+    grid-template-columns:minmax(0,1.4fr) minmax(230px,1fr);
+  }
+}
+@media(max-width:880px) {
+  .content {
+    padding-top:20px;
+  }
+  .map-grid {
+    grid-template-columns:minmax(0,1.65fr) minmax(200px,1fr);
+  }
+}
+@media(max-width:675px) {
+  .market-header { gap:8px; padding-inline:10px; }
+  .quote { padding-inline:10px; }
+  .bottom-nav { bottom:calc(10px + env(safe-area-inset-bottom)); }
+  .bottom-nav a { padding-inline:12px; font-size:14px; gap:6px; }
+  .nav-count { min-width:20px; height:19px; }
+
+  .content {
+    padding:19px 13px;
+  }
+  .page-head {
+    align-items:flex-start;
+    margin-bottom:14px;
+  }
+  .page-head h1 {
+    font-size:26px;
+  }
+  .page-head p {
+    margin-top:4px;
+    font-size:12px;
+  }
+  .panel {
+    padding:14px;
+  }
+  .kpis {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    margin-bottom:12px;
+  }
+  .kpi .big {
+    font-size:clamp(21px,6vw,30px);
+    margin:7px 0 4px;
+  }
+  .main-grid,.card-grid {
+    grid-template-columns:1fr;
+  }
+  .main-grid {
+    margin-bottom:12px;
+  }
+  .chart-wrap {
+    min-height:190px;
+  }
+  .panel-head {
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+  .map {
+    height:340px;
+  }
+  .category-table td,.category-table th {
+    padding:10px 5px;
+  }
+  .tile b {
+    font-size:17px;
+  }
+  .tbl td {
+    font-size:13px;
+  }
+  .detail-title {
+    font-size:23px;
+  }
+  .seg button {
+    padding:4px 7px;
+  }
+  .mobile-label {
+    display:inline;
+  }
+  .bar-line {
+    grid-template-columns:36px 1fr;
+  }
+  .pill-short {
+    display:none;
+  }
+}
+@media(max-width:360px) {
+  .bottom-nav a { padding-inline:8px; font-size:13px; gap:4px; }
+  .bottom-nav .long-label { display:none; }
+  .snapshot-time .time-prefix { display:none; }
+  .market-label { display:none; }
+}
+.content { padding-bottom:calc(100px + env(safe-area-inset-bottom)); }
+@media(prefers-reduced-motion:no-preference) {
+  button,a {
+    transition:background-color .14s,color .14s;
+  }
+}
+</style>
+</head>
+<body>
+<!-- Interface glyphs from Feather Icons, MIT License, Copyright (c) 2013–2017 Cole Bemis. -->
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6"/></symbol>
+<symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18m0-8h9"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8.11 2.79M22 12A10 10 0 0 0 12 2v10Z"/></symbol>
+<symbol id="trend" viewBox="0 0 24 24"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></symbol>
+<symbol id="wallet" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="M2 10h20"/></symbol>
+<symbol id="gear-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+</svg>
+<header class="market-header" aria-label="行情快照">
+  <span class="market-label">行情</span>
+  <div id="tape-window" class="tape-window" role="region" aria-label="市場報價">
+    <div id="tape-track" class="tape-track"><ul id="market-quotes" class="quote-list" aria-label="行情清單"></ul></div>
+  </div>
+  <time class="snapshot-time" datetime="2026-12-05T15:22:00+08:00" title="2026/12/05 台北時間的行情快照"><span class="time-prefix">快照</span>15:22</time>
+  <button id="tape-settings-button" class="gear" type="button" aria-label="行情設定" title="行情設定" aria-expanded="false" aria-controls="tape-settings"><svg class="ico" aria-hidden="true"><use href="#gear-icon"/></svg></button>
+  <section id="tape-settings" class="settings-panel" aria-labelledby="settings-title" hidden>
+    <h2 id="settings-title">行情設定</h2>
+    <label class="setting-row">自動捲動行情<input id="tape-auto" type="checkbox" role="switch"></label>
+    <label class="setting-row">顯示漲跌幅<input id="tape-changes" type="checkbox" role="switch"></label>
+    <small class="sub">快照時間 · 2026/12/05 15:22（台北）</small>
+  </section>
+</header>
+<nav class="bottom-nav" aria-label="主要導覽">
+  <a href="#overview" data-nav="overview"><span><span class="long-label">資產</span>總覽</span><span class="nav-count" id="group-count" aria-hidden="true"></span></a>
+  <a href="#rebalance" data-nav="rebalance"><span>再平衡</span><span class="nav-count" id="task-count" aria-hidden="true"></span></a>
+  <a href="#heatmap" data-nav="heatmap"><span><span class="long-label">持倉</span>熱圖</span><span class="nav-count" id="tile-count" aria-hidden="true"></span></a>
+</nav>
+<main class="content" id="main">
+<section id="overview" aria-labelledby="overview-title">
+<div class="page-head"><div><h1 id="overview-title">資產總覽</h1><p>2022 年 5 月起的損益紀錄 · 新台幣</p></div><a class="text-link" href="#rebalance">查看再平衡 <svg class="ico"><use href="#arrow"/></svg></a></div>
+<div class="kpis">
+<div class="kpi hero"><div class="kpi-label">績效損益<svg class="ico"><use href="#activity"/></svg></div><div class="big loss">−684,934</div><div class="metric-note"><b class="return-chip">−22.85%</b> 累計報酬率</div></div>
+<div class="kpi"><div class="kpi-label">總資產<svg class="ico"><use href="#layers"/></svg></div><div class="big">1,653,618</div><div class="metric-note">含現金 232,888</div></div>
+<div class="kpi"><div class="kpi-label">淨資產<svg class="ico"><use href="#wallet"/></svg></div><div class="big">787,252</div><div class="metric-note">已扣除負債 866,366</div></div>
+<div class="kpi"><div class="kpi-label">今日損益<svg class="ico"><use href="#trend"/></svg></div><div class="big loss">−170,992</div><div class="metric-note"><span class="loss">−9.35%</span> 今日變動</div></div>
+</div>
+<div class="main-grid">
+<article class="panel chart-panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#activity"/></svg><h2>績效走勢</h2></div><div id="ranges" class="seg" aria-label="走勢期間"></div></div>
+<div class="chart-read" id="chart-read"></div><div class="chart-wrap"><canvas id="chart" tabindex="0" aria-label="績效走勢。使用左右方向鍵逐筆查看歷史損益。"></canvas></div><div class="chart-foot"><i class="keyline"></i>正損益<i class="keyline red"></i>負損益<span id="records"></span></div></article>
+<article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#pie"/></svg><h2>資產配置</h2></div><span class="sub">占總資產</span></div><div class="alloc-stats"><strong>81.4%</strong><span class="sub">加密資產</span></div><div id="overview-bar"></div><div class="alloc-list" id="alloc-list"></div></article>
+</div>
+<article class="panel holdings"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#layers"/></svg><h2>持倉明細</h2></div><label class="select-label">類別<select class="filter" id="hold-filter"><option value="all">全部資產</option></select></label></div>
+<div class="table-wrap"><table class="tbl"><thead><tr><th>資產</th><th>市值（TWD）</th><th>今日損益</th><th>今日漲跌</th><th>目前占比</th><th>目標占比</th><th><span class="sr-only">明細</span></th></tr></thead><tbody id="holding-rows"></tbody></table></div></article>
+</section>
+<section id="rebalance" aria-labelledby="rebal-title" hidden>
+<div class="page-head"><div><h1 id="rebal-title">再平衡工作台</h1><p>比較目前與目標配置，點選類別查看調整明細。</p></div></div>
+<article class="panel compare"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#sliders"/></svg><h2>資產配置比較</h2></div><span class="sub">占總資產</span></div><div id="compare-bars"></div><div class="legendline" id="cat-legend"></div></article>
+<div class="card-grid"><article class="panel"><div class="panel-head"><h2>配置偏離</h2><span class="sub">百分點（pp）</span></div><div class="table-wrap"><table class="tbl category-table"><thead><tr><th>類別</th><th>目前</th><th>目標</th><th>偏離</th></tr></thead><tbody id="cat-rows"></tbody></table></div></article><article class="panel" id="cat-detail" aria-live="polite"></article></div>
+</section>
+<section id="heatmap" aria-labelledby="map-title" hidden>
+<div class="page-head"><div><h1 id="map-title">持倉熱圖</h1><p>方塊面積代表市值，點選持倉可查看損益與配置。</p></div></div>
+<div class="card-grid map-grid"><article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#layout"/></svg><h2>持倉分布</h2></div><label class="select-label">顏色<select class="filter" id="map-color"><option value="change">今日漲跌</option><option value="pnlPct">持有報酬率</option></select></label></div><div class="map" id="map" role="group" aria-label="依市值配置的持倉熱圖"></div><div class="map-foot"><span>面積依市值</span><div class="scale"><span>下跌</span><i></i><span>上漲</span></div></div></article><article class="panel" id="asset-detail" aria-live="polite"></article></div></section>
+</main>
+<script>
+'use strict';
+// Historical records from PNLRebalance; the final point is the supplied dashboard snapshot.
+const weekly = [["2022-05-28",5161],["2022-06-01",7161],["2022-06-06",-5161],["2022-06-13",-11161],["2022-06-20",-24161],["2022-06-29",-44161],["2022-06-30",-50161],["2022-07-02",-54161],["2022-07-07",-46161],["2022-07-11",-74161],["2022-07-14",-94161],["2022-07-20",-104161],["2022-07-22",-114161],["2022-07-28",-124161],["2022-07-30",-144161],["2022-08-03",-194161],["2022-08-06",-164161],["2022-08-08",-154161],["2022-08-12",-164161],["2022-08-15",-184161],["2022-08-17",-192161],["2022-08-20",-204161],["2022-08-22",-224161],["2022-08-29",-244077],["2022-09-05",-244682],["2022-09-12",-232487],["2022-09-24",-234052],["2022-10-20",-252814],["2022-10-31",-236102],["2022-11-13",-298406],["2022-11-24",-301561],["2022-12-19",-325004],["2022-12-29",-323720],["2023-01-14",-299458],["2023-01-21",-280488],["2023-01-29",-281278],["2023-02-05",-291086],["2023-02-10",-307114],["2023-02-13",-313540],["2023-02-17",-291666],["2023-02-22",-275244],["2023-03-03",-298380],["2023-03-10",-320464],["2023-03-18",-267755],["2023-03-22",-270501],["2023-04-05",-267601],["2023-04-14",-259939],["2023-04-17",-262168],["2023-04-24",-281677],["2023-05-03",-274724],["2023-05-09",-289360],["2023-05-13",-294333],["2023-05-22",-295301],["2023-05-28",-293536],["2023-06-06",-301113],["2023-06-10",-319218],["2023-06-17",-312428],["2023-06-22",-277590],["2023-06-30",-286295],["2023-07-02",-307327],["2023-07-12",-298193],["2023-08-15",-334905],["2023-08-19",-367333],["2023-09-06",-372690],["2023-09-20",-362643],["2023-09-27",-370787],["2023-10-10",-370165],["2023-10-24",-304575],["2023-11-06",-275400],["2023-11-07",-261990],["2023-11-16",-208775],["2023-12-05",-174690],["2023-12-06",-143296],["2023-12-09",-115521],["2023-12-11",-150395],["2023-12-19",-96035],["2023-12-27",-69764],["2024-01-05",-115041],["2024-01-10",0],["2024-01-11",7002],["2024-01-19",-126279],["2024-01-26",-241338],["2024-02-07",-162117],["2024-02-08",0],["2024-02-14",8004],["2024-02-16",85009],["2024-03-01",398129],["2024-03-02",449901],["2024-03-03",481117],["2024-03-06",580910],["2024-03-10",741322],["2024-03-12",752599],["2024-03-19",476727],["2024-03-29",721010],["2024-04-04",541588],["2024-04-14",350072],["2024-04-18",310418],["2024-05-01",242095],["2024-05-06",364505],["2024-05-14",197251],["2024-05-21",419436],["2024-05-27",354038],["2024-06-11",146412],["2024-06-18",-165227],["2024-07-05",-415761],["2024-08-04",-383499],["2024-08-05",-712735],["2024-08-17",-480255],["2024-09-05",-637407],["2024-09-18",-630473],["2024-09-26",-406787],["2024-10-15",-401316],["2024-10-26",-458985],["2024-11-03",-548289],["2024-11-07",0],["2024-11-11",192539],["2024-11-16",439049],["2024-11-23",947223],["2024-12-05",1693635],["2024-12-27",1106754],["2025-01-12",1184112],["2025-01-19",1352949],["2025-02-05",683823],["2025-02-23",587720],["2025-02-25",216437],["2025-03-30",227658],["2025-04-12",-28858],["2025-05-23",515527],["2025-07-16",703659],["2025-08-09",1305339],["2025-08-30",1889394],["2025-11-15",829463],["2025-11-22",483710],["2025-12-07",655806],["2026-02-01",233090],["2026-02-07",-3583],["2026-03-08",2785],["2026-04-02",-2083],["2026-04-25",137718],["2026-05-26",77458],["2026-06-04",-167949],["2026-06-10",-257374],["2026-06-15",-162975],["2026-06-22",-209102],["2026-06-26",-256185],["2026-06-29",-277719],["2026-07-01",-276440],["2026-07-06",-60917],["2026-07-13",-98503],["2026-07-20",-23784],["2026-07-27",-16587],["2026-08-03",-39798],["2026-08-10",101012],["2026-08-17",33124],["2026-08-24",348814],["2026-08-31",178762],["2026-09-07",274589],["2026-09-14",195663],["2026-09-21",473897],["2026-09-28",386945],["2026-10-05",512218],["2026-10-19",290358],["2026-11-02",213904],["2026-11-09",131095],["2026-11-16",-151134],["2026-11-23",-295533],["2026-11-30",-305570]];
+
+const $ = id => document.getElementById(id);
+const icon = name => `<svg class="ico" aria-hidden="true"><use href="#${name}"/></svg>`;
+const money = value => Math.abs(value).toLocaleString('en-US');
+const signed = value => value < 0 ? `−${money(value)}` : value > 0 ? `+${money(value)}` : '0';
+const percent = value => `${Math.abs(value).toFixed(1)}%`;
+const daily = value => value == null ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}${Math.abs(value).toFixed(2)}%`;
+const pp = value => `${value < 0 ? '−' : value > 0 ? '+' : ''}${Math.abs(value).toFixed(1)} pp`;
+const tone = value => value > 0 ? 'gain' : value < 0 ? 'loss' : 'muted';
+const groups = [
+  {key:'cash',name:'現金',color:'#639ffa',weight:14.1,target:20,value:232888,action:'增加配置',amount:97836},
+  {key:'tw',name:'台股',color:'#62c8ad',weight:0,target:4,value:0,action:'增加配置',amount:66145},
+  {key:'us',name:'美股',color:'#af99ed',weight:4.5,target:4,value:74300,action:'維持配置',amount:null},
+  {key:'crypto',name:'加密資產',color:'#ebba65',weight:81.4,target:72,value:1346431,action:'減少配置',amount:155825}
+];
+// Values are rounded to the precision shown by the source dashboard.
+const positions = [
+  {id:'BTC',group:'crypto',symbol:'₿',ink:'#efb966',tint:'#392e21',value:628213,intraday:-86467,change:-12.10,weight:38,target:36,qty:'0.4224',pnl:-133237,pnlPct:-17.5},
+  {id:'ETH',group:'crypto',symbol:'Ξ',ink:'#b3b9ef',tint:'#282d43',value:325917,intraday:-31864,change:-8.91,weight:19.7,target:14.4,qty:'7',pnl:-70056,pnlPct:-17.7},
+  {id:'現金',group:'cash',symbol:'NT',ink:'#8dbaff',tint:'#23334a',value:232888,intraday:3294,change:0,weight:14.1,target:20,qty:null,pnl:null,pnlPct:null},
+  {id:'BNB',group:'crypto',symbol:'B',ink:'#efc960',tint:'#38321f',value:144400,intraday:-19762,change:-12.04,weight:8.7,target:7.2,qty:'9.87',pnl:-10851,pnlPct:-7.0},
+  {id:'ADA',group:'crypto',symbol:'A',ink:'#8dbdec',tint:'#253648',value:139404,intraday:-17876,change:-11.37,weight:8.4,target:7.2,qty:'34,276',pnl:-200633,pnlPct:-59.0},
+  {id:'CRO',group:'crypto',symbol:'C',ink:'#90c9d7',tint:'#22383d',value:108497,intraday:-11051,change:-9.24,weight:6.6,target:7.2,qty:'102,622',pnl:-290185,pnlPct:-72.8},
+  {id:'MSTR',group:'us',symbol:'M',ink:'#c0a6ed',tint:'#342b40',value:74300,intraday:-7266,change:-8.91,weight:4.5,target:4,qty:'34.92',pnl:-50356,pnlPct:-40.4},
+  {id:'0050',group:'tw',symbol:'50',ink:'#84cbb5',tint:'#233a34',value:0,intraday:null,change:null,weight:0,target:4,qty:'0',pnl:null,pnlPct:null}
+];
+const tasks = {crypto:[['賣出 ETH','1.89 ETH'],['賣出 BNB','1.73 BNB']],tw:[['買進 0050','686 股']],cash:[['補足現金','97,836 TWD']],us:[]};
+const byGroup = Object.fromEntries(groups.map(g => [g.key,g]));
+const byId = Object.fromEntries(positions.map(p => [p.id,p]));
+const groupOrder = ['crypto','cash','tw','us'];
+const pages = {overview:'資產總覽',rebalance:'再平衡',heatmap:'持倉熱圖'};
+const dateOf = iso => Date.parse(`${iso}T00:00:00Z`);
+const snapshotDate = '2026-12-05';
+const history = [...weekly,[snapshotDate,-684934]].map(([date,value]) => ({date,value,time:dateOf(date)}));
+const periods = [{title:'3 個月',months:3},{title:'1 年',months:12},{title:'全部',months:0}];
+const state = {page:'overview',group:'crypto',asset:'BTC',months:0,point:null};
+const groupDot = g => `<i class="cat-dot" aria-hidden="true" style="--cat:${g.color}"></i>`;
+const symbol = a => `<span class="sym ${a.symbol.length > 1 ? 'wide' : ''}" style="--tint:${a.tint};--ink:${a.ink}" aria-hidden="true">${a.symbol}</span>`;
+const assetUrl = a => `#heatmap/${encodeURIComponent(a.id)}`;
+const groupUrl = g => `#rebalance/${g.key}`;
+const field = (name,value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+function stack(metric,labels=false) {
+  const description = groups.map(g => `${g.name} ${percent(g[metric])}`).join('，');
+  const segments = groups.filter(g=>g[metric]>0).map(g=>`<span class="${g[metric]<8?'narrow-label':''}" title="${g.name} ${percent(g[metric])}" style="width:${g[metric]}%;--cat:${g.color}">${labels?'<b>'+percent(g[metric])+'</b>':''}</span>`).join('');
+  return `<div class="stack" role="img" aria-label="${description}">${segments}</div>`;
+}
+function initOverview(){
+  $('overview-bar').innerHTML = stack('weight');
+  $('alloc-list').innerHTML = [...groups].sort((a,b)=>b.weight-a.weight).map(g=>`<a class="alloc-row" href="${groupUrl(g)}" aria-label="查看${g.name}的再平衡明細"><span class="name">${groupDot(g)}${g.name}</span><b class="num">${percent(g.weight)}</b>${icon('next')}</a>`).join('');
+  $('hold-filter').insertAdjacentHTML('beforeend',groups.map(g=>`<option value="${g.key}">${g.name}</option>`).join(''));
+  $('hold-filter').onchange=renderHoldings;
+  renderHoldings();
+}
+function renderHoldings(){
+  const filter=$('hold-filter').value;
+  $('holding-rows').innerHTML=positions.filter(a=>filter==='all'||a.group===filter).map(a=>`<tr data-route="${assetUrl(a)}"><td><a class="tick-button" href="${assetUrl(a)}">${symbol(a)}${a.id}</a></td><td>${money(a.value)}</td><td class="${tone(a.intraday)}">${a.intraday==null?'—':signed(a.intraday)}</td><td class="${tone(a.change)}">${daily(a.change)}</td><td>${percent(a.weight)}</td><td class="muted">${percent(a.target)}</td><td>${icon('next')}</td></tr>`).join('');
+}
+function initRebalance(){
+  $('compare-bars').innerHTML=[['目前','weight'],['目標','target']].map(([label,metric])=>`<div class="bar-line"><b>${label}</b>${stack(metric,true)}</div>`).join('');
+  $('cat-legend').innerHTML=groups.map(g=>`<span>${groupDot(g)}${g.name}</span>`).join('');
+}
+function renderRebalance(){
+  const g=byGroup[state.group];
+  $('cat-rows').innerHTML=groupOrder.map(key=>{
+    const item=byGroup[key];
+    return `<tr data-route="${groupUrl(item)}" class="${item===g?'selected':''}"><td><a class="tick-button" href="${groupUrl(item)}" ${item===g?'aria-current="true"':''}>${groupDot(item)}${item.name}</a></td><td>${percent(item.weight)}</td><td class="muted">${percent(item.target)}</td><td>${pp(item.weight-item.target)}</td></tr>`;
+  }).join('');
+  const tasksHtml=tasks[g.key].map(([action,qty])=>`<div class="action-row"><span>${action}</span><b>${qty}</b></div>`).join('');
+  $('cat-detail').innerHTML=`<div class="eyebrow">選定類別</div><h2 class="detail-title" style="font-size:26px;color:${g.color}">${g.name}</h2><div class="eyebrow">${g.amount===null?'調整狀態':g.action+'金額'}</div><div class="detail-big ${g.amount===null?'':'gold'}">${g.amount===null?'維持':money(g.amount)+' <small>TWD</small>'}</div><div class="divider"></div><dl class="ledger">${field('目前市值',money(g.value)+' TWD')}${field('目前 / 目標',percent(g.weight)+' / '+percent(g.target))}${field('偏離',pp(g.weight-g.target))}</dl>${tasksHtml?`<div class="divider"></div><h3 class="mini-title">快照待辦</h3>${tasksHtml}`:''}`;
+}
+function assetDetail(){
+  const a=byId[state.asset],g=byGroup[a.group];
+  $('asset-detail').innerHTML=`<div class="eyebrow">持倉明細</div><div class="aligned detail-title">${symbol(a)}<h2 style="font-size:26px">${a.id}</h2><span class="sub">${g.name}</span></div><div class="eyebrow">今日損益</div><div class="detail-big ${tone(a.intraday)}">${a.intraday==null?'—':signed(a.intraday)+' <small>TWD</small>'}</div><div class="divider"></div><dl class="ledger">${field('市值',money(a.value)+' TWD')}${a.qty===null?'':field('持有數量',a.qty+(a.group==='tw'||a.group==='us'?' 股':' '+a.id))}${field('目前 / 目標',percent(a.weight)+' / '+percent(a.target))}${field('偏離',pp(a.weight-a.target))}${a.pnl==null?'':field('持有損益',`<span class="${tone(a.pnl)}">${signed(a.pnl)} TWD</span>`)}</dl><div class="divider"></div><a class="text-link" href="${groupUrl(g)}">查看${g.name}再平衡 ${icon('arrow')}</a>`;
+}
+// Split along the longest side, preserving market-value area (dashboard/static/app.js).
+function layoutTiles(items,x,y,w,h,output){
+  if(items.length===1){output.push({asset:items[0],x,y,w,h});return;}
+  const total=items.reduce((sum,a)=>sum+a.value,0);
+  let cut=1,first=items[0].value;
+  while(cut<items.length-1 && first+items[cut].value<=total/2)first+=items[cut++].value;
+  const share=first/total;
+  if(w>=h){
+    layoutTiles(items.slice(0,cut),x,y,w*share,h,output);
+    layoutTiles(items.slice(cut),x+w*share,y,w*(1-share),h,output);
+  }else{
+    layoutTiles(items.slice(0,cut),x,y,w,h*share,output);
+    layoutTiles(items.slice(cut),x,y+h*share,w,h*(1-share),output);
+  }
+}
+function tileTint(value,mode){
+  if(value===null||value===0)return '#35444d';
+  const strength=Math.min(Math.abs(value)/(mode==='change'?15:70),1);
+  const rgb=value<0?[112+62*strength,66-14*strength,78-10*strength]:[44,90+43*strength,75+34*strength];
+  return `rgb(${rgb.map(Math.round).join(',')})`;
+}
+function renderMap(){
+  const map=$('map'),w=map.clientWidth,h=map.clientHeight;
+  if(!w||!h)return;
+  const boxes=[],mode=$('map-color').value;
+  layoutTiles(positions.filter(a=>a.value>0),0,0,w,h,boxes);
+  map.innerHTML=boxes.map(({asset:a,x,y,w:width,h:height})=>`<button type="button" class="tile" data-asset="${a.id}" aria-pressed="${a.id===state.asset}" aria-label="${a.id}，占比 ${percent(a.weight)}，${mode==='change'?'今日漲跌':'持有報酬率'} ${daily(a[mode])}" style="left:${100*x/w}%;top:${100*y/h}%;width:${100*width/w}%;height:${100*height/h}%;background:${tileTint(a[mode],mode)}"><b>${a.id}</b><span>${percent(a.weight)}</span><small>${daily(a[mode])}</small></button>`).join('');
+}
+function syncMapSelection(){
+  for(const button of $('map').querySelectorAll('[data-asset]'))button.setAttribute('aria-pressed',String(button.dataset.asset===state.asset));
+  assetDetail();
+}
+function currentSeries(){
+  if(!state.months)return history;
+  const cutoff=new Date(dateOf(snapshotDate));
+  cutoff.setUTCMonth(cutoff.getUTCMonth()-state.months);
+  return history.filter(p=>p.time>=cutoff.getTime());
+}
+function selectPeriod(months){
+  state.months=months;state.point=null;
+  for(const btn of $('ranges').children)btn.setAttribute('aria-pressed',String(Number(btn.dataset.months)===months));
+  drawChart();
+}
+let chartScale=null;
+function drawChart(){
+  const canvas=$('chart'),w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const dpr=window.devicePixelRatio||1;
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+  const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  const series=currentSeries(),first=series[0],last=series.at(-1);
+  const left=7,right=w-51,top=15,bottom=h-25;
+  const lo=Math.min(0,...series.map(p=>p.value)),hi=Math.max(0,...series.map(p=>p.value));
+  const span=Math.max(hi-lo,10000),rough=span/4,base=10**Math.floor(Math.log10(rough));
+  const step=[1,2,2.5,5,10].map(n=>n*base).find(n=>n>=rough);
+  const min=Math.floor(lo/step)*step,max=Math.max(min+step,Math.ceil(hi/step)*step);
+  const x=p=>left+(p.time-first.time)/(last.time-first.time)*(right-left);
+  const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
+  chartScale={first:first.time,last:last.time,left,right,series};
+  c.font='11px -apple-system, sans-serif';c.textBaseline='middle';
+  for(let n=min;n<=max;n+=step){
+    const yy=y(n);c.strokeStyle=n===0?'#52616a':'#2a353c';c.lineWidth=1;c.setLineDash(n===0?[3,4]:[]);c.beginPath();c.moveTo(left,yy);c.lineTo(right,yy);c.stroke();c.fillStyle='#99a7b0';c.textAlign='left';c.fillText(n===0?'0':`${n/10000} 萬`,right+6,yy);
+  }
+  c.setLineDash([]);
+  const count=w<400?3:5;
+  for(let i=0;i<count;i++){
+    const date=new Date(first.time+(last.time-first.time)*i/(count-1)).toISOString().slice(0,10);
+    c.fillStyle='#99a7b0';c.textAlign=i===0?'left':i===count-1?'right':'center';c.fillText(state.months===3?date.slice(5).replace('-','/'):date.slice(0,7).replace('-','/'),left+(right-left)*i/(count-1),h-8);
+  }
+  const line=new Path2D();series.forEach((p,i)=>{if(i===0)line.moveTo(x(p),y(p.value));else line.lineTo(x(p),y(p.value));});
+  const area=new Path2D(line);area.lineTo(right,y(0));area.lineTo(left,y(0));area.closePath();
+  for(const positive of [true,false]){
+    const zero=y(0),start=positive?top:zero,end=positive?zero:bottom;
+    if(end<=start)continue;
+    c.save();c.beginPath();c.rect(0,start,w,end-start);c.clip();
+    const gradient=c.createLinearGradient(0,positive?top:bottom,0,zero);
+    gradient.addColorStop(0,positive?'rgba(96,216,182,.28)':'rgba(253,122,143,.22)');gradient.addColorStop(1,positive?'rgba(96,216,182,.025)':'rgba(253,122,143,.025)');
+    c.fillStyle=gradient;c.fill(area);c.strokeStyle=positive?'#70dec1':'#ff8291';c.lineWidth=2.3;c.lineJoin='round';c.stroke(line);c.restore();
+  }
+  const p=series[state.point??series.length-1],px=x(p),py=y(p.value);
+  if(!state.months && state.point===null && w>=470){
+    const peak=series.reduce((best,item)=>item.value>best.value?item:best);
+    const pxPeak=x(peak),pyPeak=y(peak.value);
+    c.fillStyle='#70dec1';c.beginPath();c.arc(pxPeak,pyPeak,3,0,Math.PI*2);c.fill();
+    c.textAlign='center';c.textBaseline='bottom';
+    c.fillStyle='#c7e8de';c.fillText('最高 '+signed(peak.value),pxPeak,Math.max(12,pyPeak-6));
+  }
+  if(state.point!==null){c.strokeStyle='#7b8d99';c.setLineDash([3,4]);c.beginPath();c.moveTo(px,top);c.lineTo(px,bottom);c.stroke();c.setLineDash([]);}
+  c.fillStyle=p.value<0?'#ff8291':'#70dec1';c.beginPath();c.arc(px,py,4,0,Math.PI*2);c.fill();
+  $('chart-read').innerHTML=`<span>${p.date.replaceAll('-','/')} · ${p===history.at(-1)?'畫面快照':'歷史紀錄'}</span><strong class="${tone(p.value)}">${signed(p.value)} TWD</strong>`;
+  $('records').textContent=`· ${series.length-1} 筆歷史紀錄＋快照`;
+}
+function pickPoint(e){
+  if(!chartScale)return;
+  const rect=$('chart').getBoundingClientRect(),{left,right,first,last,series}=chartScale;
+  const time=first+(e.clientX-rect.left-left)/(right-left)*(last-first);
+  let best=0;
+  for(let i=1;i<series.length;i++)if(Math.abs(series[i].time-time)<Math.abs(series[best].time-time))best=i;
+  state.point=best;drawChart();
+}
+function route(){
+  const [raw,key]=location.hash.slice(1).split('/');
+  const page=Object.hasOwn(pages,raw)?raw:'overview';
+  const previous=state.page;
+  state.page=page;
+  if(page==='rebalance'&&Object.hasOwn(byGroup,key))state.group=key;
+  if(page==='heatmap'&&key){
+    let id;try{id=decodeURIComponent(key)}catch{id='BTC'}
+    if(Object.hasOwn(byId,id))state.asset=id;
+  }
+  for(const id of Object.keys(pages))$(id).hidden=id!==page;
+  for(const a of document.querySelectorAll('[data-nav]')){if(a.dataset.nav===page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+  document.title=`${pages[page]} · 投資組合`;
+  if(page==='overview')drawChart();
+  if(page==='rebalance')renderRebalance();
+  if(page==='heatmap'){if(previous!==page||!$('map').childElementCount)renderMap();syncMapSelection();}
+  if(previous!==page)window.scrollTo(0,0);
+}
+document.addEventListener('click',e=>{
+  const tr=e.target.closest('tr[data-route]');
+  if(tr&&!e.target.closest('a'))location.hash=tr.dataset.route;
+  const tile=e.target.closest('[data-asset]');
+  if(tile)location.hash=assetUrl(byId[tile.dataset.asset]);
+  if(window.matchMedia('(max-width:675px)').matches){
+    const clicked=e.target.closest('a');
+    const target=tile?assetUrl(byId[tile.dataset.asset]):clicked?.hash||tr?.dataset.route||'';
+    const detail=target.startsWith('#heatmap/')?'asset-detail':target.startsWith('#rebalance/')?'cat-detail':null;
+    if(detail)requestAnimationFrame(()=>requestAnimationFrame(()=>$(detail).scrollIntoView({block:'start'})));
+  }
+});
+$('map-color').onchange=renderMap;
+$('ranges').innerHTML=periods.map(p=>`<button data-months="${p.months}" aria-pressed="${p.months===0}">${p.title}</button>`).join('');
+$('ranges').onclick=e=>{const btn=e.target.closest('button');if(btn)selectPeriod(Number(btn.dataset.months));};
+$('chart').onpointermove=pickPoint;
+$('chart').onpointerdown=pickPoint;
+$('chart').onpointerleave=()=>{state.point=null;drawChart();};
+$('chart').onkeydown=e=>{
+  const series=currentSeries();
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  if(e.key==='Home')state.point=0;
+  else if(e.key==='End')state.point=series.length-1;
+  else state.point=Math.max(0,Math.min(series.length-1,(state.point??series.length-1)+(e.key==='ArrowLeft'?-1:1)));
+  drawChart();
+  $('chart').setAttribute('aria-label','績效走勢。'+$('chart-read').textContent+'。使用左右方向鍵切換資料點。');
+};
+function initNavigationCounts(){
+  const counts=[
+    ['group-count',`${groups.length} 類資產`,groups.length],
+    ['task-count','項待辦',Object.values(tasks).flat().length],
+    ['tile-count','個熱圖區塊（含現金）',positions.filter(asset=>asset.value>0).length]
+  ];
+  for(const [id,label,count] of counts){
+    const badge=$(id),link=badge.closest('a');
+    badge.textContent=count;
+    link.title=id==='group-count'?label:`${count} ${label}`;
+    link.setAttribute('aria-label',`${pages[link.dataset.nav]}，${link.title}`);
+  }
+}
+function initMarketHeader(){
+  // Quotes and daily market moves are from the same 15:22 screenshot as the portfolio.
+  const quotes=[
+    ['0050','96.4',0], ['MSTR','64.4',-9.24], ['BTC','45,014.9',-12.42],
+    ['ETH','1,409.23',-9.24], ['ADA','0.1231',-11.69], ['BNB','442.68',-12.36],
+    ['CRO','0.032',-9.58], ['USD/TWD','33.039',0.37]
+  ];
+  const settingsButton=$('tape-settings-button'),panel=$('tape-settings');
+  const auto=$('tape-auto'),changes=$('tape-changes');
+  const viewport=$('tape-window'),track=$('tape-track'),list=$('market-quotes');
+  list.innerHTML=quotes.map(([ticker,price,change])=>
+    `<li class="quote"><b>${ticker}</b><span>${price}</span><small class="${tone(change)}">${change<0?'▼ ':change>0?'▲ ':''}${Math.abs(change).toFixed(2)}%</small></li>`
+  ).join('');
+  const repeat=list.cloneNode(true);
+  repeat.removeAttribute('id');
+  repeat.removeAttribute('aria-label');
+  repeat.setAttribute('aria-hidden','true');
+  repeat.hidden=true;
+  track.append(repeat);
+  const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+  const storageKey='dark-dashboard.tape.';
+  function savedSetting(name,fallback){
+    try{
+      const saved=localStorage.getItem(storageKey+name);
+      return saved===null?fallback:saved==='true';
+    }catch{return fallback;}
+  }
+  function fit(){
+    track.classList.toggle('hide-change',!changes.checked);
+    const width=list.offsetWidth;
+    const overflow=width>viewport.clientWidth+1;
+    const animate=auto.checked && overflow;
+    repeat.hidden=!animate;
+    viewport.classList.toggle('running',animate);
+    viewport.tabIndex=overflow&&!animate?0:-1;
+    track.style.setProperty('--lap',`${width/40}s`);
+    if(animate)viewport.scrollLeft=0;
+  }
+  auto.checked=savedSetting('auto',!motionPreference.matches);
+  changes.checked=savedSetting('changes',true);
+  for(const [name,input] of [['auto',auto],['changes',changes]]){
+    input.addEventListener('change',()=>{
+      try{localStorage.setItem(storageKey+name,String(input.checked));}catch{/* Offline preferences still apply to the open page. */}
+      fit();
+    });
+  }
+  motionPreference.addEventListener('change',()=>{
+    auto.checked=savedSetting('auto',!motionPreference.matches);
+    fit();
+  });
+  const observer=new ResizeObserver(fit);
+  observer.observe(viewport);
+  observer.observe(list);
+  fit();
+
+  function showSettings(open,restoreFocus=false){
+    panel.hidden=!open;
+    settingsButton.setAttribute('aria-expanded',String(open));
+    if(open)auto.focus();
+    else if(restoreFocus)settingsButton.focus();
+  }
+  settingsButton.addEventListener('click',()=>showSettings(panel.hidden));
+  document.addEventListener('click',event=>{
+    if(!panel.hidden && !panel.contains(event.target) && !settingsButton.contains(event.target))showSettings(false);
+  });
+  document.addEventListener('focusin',event=>{
+    if(!panel.hidden && !panel.contains(event.target) && event.target!==settingsButton)showSettings(false);
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !panel.hidden)showSettings(false,true);
+  });
+}
+initNavigationCounts();
+initMarketHeader();
+initOverview();initRebalance();route();
+window.addEventListener('hashchange',route);
+const observer=new ResizeObserver(()=>{if(state.page==='overview')drawChart();if(state.page==='heatmap')renderMap();});
+observer.observe($('chart').parentElement);observer.observe($('map'));
+
+</script>
+</body>
+</html>

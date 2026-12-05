@@ -10,24 +10,31 @@ const CATEGORY = {
   us: { name: "美股", color: "var(--violet)" },
   crypto: { name: "加密資產", color: "var(--amber)" },
 };
+// The badge drawn beside an asset's name.
+const GLYPH = { BTC: "₿", ETH: "Ξ", BNB: "B", ADA: "A", CRO: "C", MSTR: "M", "0050": "50", 現金: "NT" };
+// The three pages, reached through the bottom navigation and the address's #hash.
+const PAGES = { overview: "資產總覽", rebalance: "再平衡", heatmap: "持倉熱圖" };
 
 const $ = (id) => document.getElementById(id);
 
 // Colour themes: key -> name. "" is the default palette in style.css; the others are its data-theme blocks.
-const THEMES = { "": "黑金", graphite: "石墨" };
+const THEMES = { "": "黑金", graphite: "石墨", deep: "深海" };
 
 // Viewer settings, kept in this browser. Each lists its choices as value -> name; the first is the default.
 const SETTINGS = {
   theme: { label: "配色", choices: THEMES },
   currency: { label: "顯示幣別", choices: { TWD: "台幣", USD: "美金" } },
   range: { label: "走勢圖預設區間", choices: { all: "全部", "1y": "1 年", "6m": "6 月", "3m": "3 月" } },
-  summary: { label: "資產摘要", choices: { equation: "算式", cards: "卡片" } },
-  heatmap: { label: "熱圖顏色", choices: { today: "今日漲跌", pnl: "持有報酬率" } },
 };
-// How many days of history each range choice opens the chart on; 0 is everything.
+// Choices made on a page rather than in the settings panel, remembered the same way.
+const PAGE_CHOICES = {
+  heatmap: { choices: { today: "今日漲跌", pnl: "持有報酬率" } },
+};
+// How many days of history each range choice shows; 0 is everything. The chart's own buttons use the same list.
 const RANGE_DAYS = { all: 0, "1y": 365, "6m": 183, "3m": 92 };
+const RANGE_BUTTONS = ["3m", "6m", "1y", "all"];
 const settings = {};
-for (const [key, { choices }] of Object.entries(SETTINGS)) {
+for (const [key, { choices }] of Object.entries({ ...SETTINGS, ...PAGE_CHOICES })) {
   let saved = null;
   try {
     saved = localStorage.getItem(key);
@@ -39,6 +46,168 @@ for (const [key, { choices }] of Object.entries(SETTINGS)) {
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const DASH = "—";
+const icon = (name, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ---------- 動畫 ---------- */
+
+// Durations and easing are the motion tokens in style.css, so CSS and Web Animations stay in step.
+const MOTION = { fast: parseFloat(cssVar("--dur-fast")), base: parseFloat(cssVar("--dur")), slow: parseFloat(cssVar("--dur-slow")), count: parseFloat(cssVar("--dur-count")), ease: cssVar("--ease") };
+// Under reduced motion every animation below ends where it would have finished, at once.
+const STILL = matchMedia("(prefers-reduced-motion: reduce)");
+
+function play(el, keyframes, options = {}) {
+  return STILL.matches ? null : el.animate(keyframes, { duration: MOTION.base, easing: MOTION.ease, ...options });
+}
+
+// Calls step with the eased progress, 0 to 1, once a frame; an empty KeyframeEffect is the clock, so
+// the easing is the same token the CSS uses. Cancel the returned Animation to stop early.
+function tween(duration, step) {
+  if (STILL.matches) return step(1);
+  const clock = new Animation(new KeyframeEffect(null, null, { duration, easing: MOTION.ease }));
+  const frame = () => {
+    if (clock.playState === "idle") return;
+    step(clock.effect.getComputedTiming().progress ?? 1);
+    if (clock.playState === "running") requestAnimationFrame(frame);
+  };
+  clock.play();
+  requestAnimationFrame(frame);
+  return clock;
+}
+
+// The last number shown under each data-id, kept across redraws and pages. Numbers are whole TWD or
+// prices, never display units, so a currency or theme change redraws without flashing.
+const shownValues = new Map();
+const num = (id, value) => ` data-id="${esc(id)}" data-num="${value}"`;
+
+function flash(box) {
+  const moved = new Map();
+  for (const el of box.querySelectorAll("[data-num]")) {
+    const id = el.dataset.id;
+    if (!moved.has(id)) {
+      const value = Number(el.dataset.num);
+      const last = shownValues.get(id);
+      moved.set(id, last === undefined || last === value ? "" : value > last ? "flash-up" : "flash-down");
+      shownValues.set(id, value);
+    }
+    if (moved.get(id)) el.classList.add(moved.get(id));
+  }
+}
+
+// Shimmering placeholders, one per container, until the first snapshot with numbers arrives.
+const bars = (n, first = "") => `<span class="skeleton">${first}${"<i></i>".repeat(n)}</span>`;
+const WAITING = {
+  kpis: `<div class="kpi">${bars(1, '<i class="big"></i>')}</div>`.repeat(4),
+  chart: '<span class="skeleton fill"><i></i></span>',
+  alloc: bars(5, '<i class="big"></i>'),
+  composition: bars(5),
+  sources: bars(5),
+  positions: bars(8),
+  compare: bars(3),
+  deviation: bars(8),
+  todo: bars(3),
+  "rebalance-detail": bars(5, '<i class="big"></i>'),
+  map: '<span class="skeleton fill"><i></i></span>',
+  "asset-detail": bars(5, '<i class="big"></i>'),
+};
+const showWaiting = (...ids) => ids.forEach((id) => ($(id).innerHTML = WAITING[id]));
+
+// Where a shape sits inside its parent, and its colour.
+function measure(el) {
+  const box = el.getBoundingClientRect();
+  const parent = el.parentElement.getBoundingClientRect();
+  return { x: box.left - parent.left, y: box.top - parent.top, w: box.width, h: box.height, color: getComputedStyle(el).backgroundColor };
+}
+
+// Plays a shape from its old box and colour to its new ones. An absolutely placed shape (a tile, a
+// deviation bar) moves by left/top/width/height; a flex item (a strip segment) by its flex basis.
+function morph(el, from) {
+  const to = measure(el);
+  const start = {};
+  const end = {};
+  if (["x", "y", "w", "h"].some((k) => Math.abs(from[k] - to[k]) > 0.5)) {
+    if (getComputedStyle(el).position === "absolute") {
+      for (const [prop, k] of [["left", "x"], ["top", "y"], ["width", "w"], ["height", "h"]]) {
+        start[prop] = `${from[k]}px`;
+        end[prop] = `${to[k]}px`;
+      }
+    } else {
+      start.flex = `0 0 ${from.w}px`;
+      end.flex = `0 0 ${to.w}px`;
+    }
+  }
+  if (from.color !== to.color) {
+    start.backgroundColor = from.color;
+    end.backgroundColor = to.color;
+  }
+  if (Object.keys(start).length) play(el, [start, end], { duration: MOTION.slow });
+}
+
+// Replaces a container's content, keeping elements' identity across it through data-id. One with
+// data-num flashes when its number moved since it was last shown; any other is a shape that glides
+// from its old box and colour. Content replacing a skeleton is the container's first data: it fades
+// in and, unless grow is false, its shapes grow from zero width. The return value says whether that
+// happened. Shapes on a hidden page have no box, so they neither glide nor grow when the page is shown again.
+function swap(box, html, { grow = true } = {}) {
+  const entering = !!box.querySelector(".skeleton");
+  const shapes = "[data-id]:not([data-num])";
+  const before = new Map();
+  for (const el of box.querySelectorAll(shapes)) if (el.offsetParent) before.set(el.dataset.id, measure(el));
+  box.innerHTML = html;
+  flash(box);
+  if (STILL.matches) return entering;
+  for (const el of box.querySelectorAll(shapes)) {
+    const from = before.get(el.dataset.id) || (entering && grow && { ...measure(el), w: 0 });
+    if (from) morph(el, from);
+  }
+  if (entering) for (const child of box.children) play(child, [{ opacity: 0 }, { opacity: 1 }]);
+  return entering;
+}
+
+// A detail panel's content slides in when the panel starts showing another item, not when the same
+// item refreshes.
+function swapDetail(box, item, html) {
+  const changed = box.dataset.item !== item;
+  box.dataset.item = item;
+  if (!swap(box, html) && changed) for (const child of box.children) play(child, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }]);
+}
+
+// Opens or closes a floating box (settings, the map key, the hover note) with a short fade. A box
+// that is fading out is hidden at the end, unless it was asked to show again meanwhile.
+const fading = new WeakMap();
+
+function reveal(el, show) {
+  const out = fading.get(el);
+  if (show) {
+    if (out) {
+      out.cancel();
+      fading.delete(el);
+    } else if (el.hidden) {
+      el.hidden = false;
+      play(el, [{ opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1 }], { duration: MOTION.fast });
+    }
+    return;
+  }
+  if (el.hidden || out) return;
+  const fade = play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: MOTION.fast });
+  if (!fade) return void (el.hidden = true);
+  fading.set(el, fade);
+  fade.finished.then(
+    () => {
+      fading.delete(el);
+      el.hidden = true;
+    },
+    () => {}
+  );
+}
+
+// Rolls a printed amount up from zero, keeping its sign and separators.
+function countUp(el) {
+  const [, sign, digits] = el.textContent.match(/^(\D*)([\d,]+)$/) || [];
+  if (!digits) return;
+  const target = Number(digits.replaceAll(",", ""));
+  tween(MOTION.count, (progress) => (el.textContent = sign + Math.round(target * progress).toLocaleString("en-US")));
+}
 
 // Hover notes. Any element with data-tip shows its text in one floating box; lines break on "\n".
 const tip = (...lines) => {
@@ -51,8 +220,8 @@ let tipAnchor = null;
 
 function showTip(anchor) {
   tipAnchor = anchor;
-  tipBox.hidden = !anchor;
   if (anchor) tipBox.textContent = anchor.dataset.tip;
+  reveal(tipBox, !!anchor);
 }
 
 document.addEventListener("mousemove", (event) => {
@@ -72,22 +241,31 @@ const whole = (v) => Math.round(v) || 0;
 let currency = "TWD";
 let fx = 1;
 const shown = (twd) => twd * fx;
-const money = (v) => whole(shown(v)).toLocaleString("en-US");
-const signed = (v) => (whole(shown(v)) > 0 ? "+" : "") + money(v);
-const pct = (fraction, digits = 1) => (fraction === null ? DASH : (fraction * 100).toFixed(digits) + "%");
-const spct = (fraction, digits = 1) => (fraction === null ? DASH : (fraction > 0 ? "+" : "") + pct(fraction, digits));
+const money = (v) => Math.abs(whole(shown(v))).toLocaleString("en-US");
+const signed = (v) => {
+  const n = whole(shown(v));
+  return (n > 0 ? "+" : n < 0 ? "−" : "") + money(v);
+};
+const pct = (fraction, digits = 1) => (fraction === null || fraction === undefined ? DASH : (fraction * 100).toFixed(digits) + "%");
+const spct = (fraction, digits = 1) => (fraction === null || fraction === undefined ? DASH : (fraction > 0 ? "+" : fraction < 0 ? "−" : "") + pct(Math.abs(fraction), digits));
 const qty = (v) => v.toLocaleString("en-US", { maximumFractionDigits: v < 1 ? 4 : v < 100 ? 2 : 0 });
 const price = (key, v) => (key === "USD/TWD" ? v.toFixed(3) : v.toLocaleString("en-US", { maximumFractionDigits: v < 1 ? 5 : 2 }));
 const amount = (v) => (whole(shown(v)) === 0 ? DASH : money(v));
 const pp = (fraction) => {
   if (fraction === null) return DASH;
   const points = Math.round(fraction * 1000) / 10;
-  return (points > 0 ? "+" : "") + points.toFixed(1) + " pp";
+  return (points > 0 ? "+" : points < 0 ? "−" : "") + Math.abs(points).toFixed(1) + " pp";
 };
-const mix = (base, accent, share) => `color-mix(in srgb, ${base} ${(100 - share * 100).toFixed(1)}%, ${accent})`;
 const tone = (v) => (whole(v) > 0 ? "gain" : whole(v) < 0 ? "loss" : "muted");
 const monthDay = (isoDate) => isoDate.slice(5, 10).replace("-", "/");
 const clock = (iso) => iso.slice(11, 16);
+const dot = (key) => `<i class="cat-dot" style="--cat:${CATEGORY[key].color}"></i>`;
+const glyph = (symbol, category) => {
+  const mark = GLYPH[symbol] || symbol.slice(0, 1);
+  return `<span class="sym${mark.length > 1 ? " wide" : ""}" style="--cat:${CATEGORY[category].color}" aria-hidden="true">${mark}</span>`;
+};
+const field = (label, value, note = "") => `<div${tip(note)}><dt>${label}</dt><dd>${value}</dd></div>`;
+const unit = (row) => (row.category === "crypto" ? row.symbol : "股");
 
 function quoteTime(fetchedAt, updatedAt) {
   return fetchedAt.slice(0, 10) === updatedAt.slice(0, 10) ? clock(fetchedAt) : `${monthDay(fetchedAt)} ${clock(fetchedAt)}`;
@@ -95,8 +273,16 @@ function quoteTime(fetchedAt, updatedAt) {
 
 function renderAlerts(errors) {
   const box = $("alerts");
+  const appearing = box.hidden && errors.length > 0;
   box.replaceChildren(...errors.map((text) => Object.assign(document.createElement("div"), { textContent: text })));
   box.hidden = errors.length === 0;
+  if (!appearing) return;
+  // Opens from zero height so the page below moves down with it instead of jumping.
+  const { marginTop, marginBottom } = getComputedStyle(box);
+  play(box, [
+    { height: "0px", marginTop: "0px", marginBottom: "0px", opacity: 0, overflow: "hidden" },
+    { height: `${box.offsetHeight}px`, marginTop, marginBottom, opacity: 1, overflow: "hidden" },
+  ]);
 }
 
 // The quotes stay on one row. When they do not fit, the row runs as a ticker; the track element is
@@ -108,11 +294,13 @@ function fitTape(items = tapeItems) {
   const box = $("quotes");
   const track = box.firstElementChild;
   track.innerHTML = items;
-  const run = track.scrollWidth > box.clientWidth + 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const run = track.scrollWidth > box.clientWidth + 1 && !STILL.matches;
   track.classList.toggle("run", run);
-  if (!run) return;
-  track.style.setProperty("--lap", `${Math.round(track.scrollWidth / 45)}s`);
-  track.innerHTML = items + items.replaceAll('<div class="quote', '<div aria-hidden="true" class="quote');
+  if (run) {
+    track.style.setProperty("--lap", `${Math.round(track.scrollWidth / 45)}s`);
+    track.innerHTML = items + items.replaceAll('<div class="quote', '<div aria-hidden="true" class="quote');
+  }
+  flash(track);
 }
 
 new ResizeObserver(() => fitTape()).observe($("quotes"));
@@ -130,8 +318,8 @@ function renderTape(snap) {
     // 0.005% and smaller prints as 0.00%, so it counts as flat.
     const move = quote.change === null ? 0 : Math.round(quote.change * 10000);
     const side = quote.change === null ? "" : move > 0 ? "gain" : move < 0 ? "loss" : "muted";
-    const change = quote.change === null ? "" : `<i>${move > 0 ? "▲" : move < 0 ? "▼" : ""} ${(Math.abs(move) / 100).toFixed(2)}%</i>`;
-    return `<div class="quote ${quote.status}"${title}><b>${key}</b><span class="${side}">${price(key, quote.value)}${change}</span>${tag}</div>`;
+    const change = quote.change === null ? "" : `<i class="${side}">${move > 0 ? "▲" : move < 0 ? "▼" : ""} ${(Math.abs(move) / 100).toFixed(2)}%</i>`;
+    return `<div class="quote ${quote.status}"${title}><b>${key}</b><span${num(`tape:${key}`, quote.value)}>${price(key, quote.value)}</span>${change}${tag}</div>`;
   });
   fitTape(items.join(""));
 
@@ -141,7 +329,10 @@ function renderTape(snap) {
   const health = !quotes.length ? "報價尚未就緒" : lagging.length ? `${quotes.length - lagging.length}/${quotes.length} 報價正常，${lagging.join("、")} 沿用舊值` : `${quotes.length}/${quotes.length} 報價正常`;
   const detail = [health, "每 60 秒更新", `${snap.updated_at.slice(11, 19)} 更新`];
   if (settings.currency !== currency) detail.push("還沒有美金匯率，先用台幣顯示");
-  $("status").innerHTML = `<span class="lamp${problem ? " warn" : ""}"></span>${problem ? `<span class="warn">${problem}</span>` : ""}${clock(snap.updated_at)}`;
+  // The lamp element stays between refreshes so its breathing does not restart every minute.
+  $("lamp").hidden = false;
+  $("lamp").classList.toggle("warn", !!problem);
+  $("status-text").innerHTML = `${problem ? `<span class="warn">${problem}</span>` : ""}${clock(snap.updated_at)}`;
   $("status").dataset.tip = detail.join("\n");
   $("settings-note").textContent = detail.join("\n");
 }
@@ -162,133 +353,69 @@ function applySetting(key, value) {
   } catch (error) {
     // storage blocked: the choice applies now, it just does not outlive a reload
   }
-  document.documentElement.dataset.theme = settings.theme;
   // The chart takes its colours and its amounts when it is created, so it is rebuilt.
-  if (pnlChart) pnlChart.chart.remove();
-  pnlChart = null;
+  if (key !== "heatmap" && pnlChart) {
+    pnlChart.chart.remove();
+    pnlChart = null;
+  }
   for (const button of $("settings").querySelectorAll("button[data-key]")) button.setAttribute("aria-pressed", String(settings[button.dataset.key] === button.dataset.value));
   for (const seg of $("settings").querySelectorAll(".seg")) seg.style.setProperty("--i", Object.keys(SETTINGS[seg.dataset.key].choices).indexOf(settings[seg.dataset.key]));
+  if (key === "theme") return applyTheme();
   if (lastSnap) render(lastSnap);
 }
 
+// The page draws its colours through CSS variables, so a theme change needs no redraw, and the
+// elements staying in place can fade to the new colours. Only the chart and the tape, whose width
+// follows the theme's font, are redone.
+let themeFade = 0;
+
+function applyTheme() {
+  const root = document.documentElement;
+  root.classList.add("theme-fade");
+  root.dataset.theme = settings.theme;
+  clearTimeout(themeFade);
+  // The fade runs for --dur; the class stays a little longer so it is not cut off.
+  themeFade = setTimeout(() => root.classList.remove("theme-fade"), MOTION.slow);
+  fitTape();
+  if (lastSnap && page === "overview") renderChart(lastSnap);
+}
+
+// The button's aria-expanded is the state; the box stays visible while it fades out.
+const isOpen = (button) => $(button).getAttribute("aria-expanded") === "true";
+
 function openSettings(open) {
-  $("settings").hidden = !open;
+  reveal($("settings"), open);
   $("settings-button").setAttribute("aria-expanded", String(open));
 }
 
 function openMapInfo(open) {
-  $("map-info").hidden = !open;
+  reveal($("map-info"), open);
   $("map-info-button").setAttribute("aria-expanded", String(open));
 }
 
 renderSettings();
-$("settings-button").onclick = () => openSettings($("settings").hidden);
-$("map-info-button").onclick = () => openMapInfo($("map-info").hidden);
+$("settings-button").onclick = () => openSettings(!isOpen("settings-button"));
+$("map-info-button").onclick = () => openMapInfo(!isOpen("map-info-button"));
 $("settings").onclick = (event) => {
   const button = event.target.closest("button[data-key]");
   if (button) applySetting(button.dataset.key, button.dataset.value);
 };
+$("map-mode").onclick = (event) => {
+  const button = event.target.closest("button[data-value]");
+  if (button) applySetting("heatmap", button.dataset.value);
+};
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#settings, #settings-button")) openSettings(false);
   if (!event.target.closest("#map-info, #map-info-button")) openMapInfo(false);
+  // Table rows and heatmap tiles open their page; a link inside a row handles itself.
+  const row = event.target.closest("[data-route]");
+  if (row && !event.target.closest("a")) location.hash = row.dataset.route;
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   openSettings(false);
   openMapInfo(false);
 });
-
-// The side column's figures, worded once for both layouts of the summary (settings.summary).
-function summaryFigures(d) {
-  const cash = d && d.categories.cash;
-  const figure = (label, value, cls, note, sub = "", subCls = "muted") => ({ label, value: value || DASH, cls: d ? cls : "muted", note, sub, subCls });
-  return {
-    cash: figure("可用現金", d && money(d.cash), "", ["四個銀行帳戶 + BITO 餘額 + 交易所美金餘額", cash && `目前占總資產 ${pct(cash.weight)}，目標 ${pct(cash.target)}`],
-      cash && cash.deviation !== null ? `距目標 ${pp(cash.deviation)}` : "", cash && cash.status === "over" ? "warn" : "muted"),
-    investments: figure("投資部位", d && money(d.investments), "", ["台股 + 美股 + 加密資產的市值"]),
-    debt: figure("總負債", d && money(d.debt), "loss", ["試算表裡所有 DEBT 項目的加總", "負債比 = 總負債 ÷ 總資產"], d ? `負債比 ${pct(d.debt_ratio)}` : ""),
-    cost: figure("成本", d && money(d.cost), "", ["目前還放在投資裡的本金", "台股成本 + 幣圈成本 − BITO 餘額 − 交易所美金餘額"]),
-    holding: figure("持有中", d && signed(d.holding_pnl_total), d && tone(d.holding_pnl_total), ["每個資產的現值 − 持有成本，加總"]),
-    realized: figure("已實現", d && signed(d.realized_total), d && tone(d.realized_total), ["每個資產已賣出部分的損益，加總"]),
-    unrecorded: figure("未記錄", d && signed(d.pnl_unrecorded), d && tone(d.pnl_unrecorded), ["績效損益 − 持有中 − 已實現", "沒有記進交易紀錄的買賣，例如開始記錄之前的操作和短線"]),
-  };
-}
-
-// 卡片: the figures that explain a hero's number sit under it as three cells.
-const cells = (figures) =>
-  `<div class="cells">${figures.map((f) => `<div${tip(...f.note)}><label>${f.label}</label><b class="${f.cls}">${f.value}</b><small class="${f.subCls}">${f.sub}</small></div>`).join("")}</div>`;
-
-function renderHeroes(snap) {
-  const d = snap.dashboard;
-  const cards = settings.summary === "cards";
-  const f = summaryFigures(d);
-  // 算式 states the total and the net worth in its own rows, so the total's hero steps aside.
-  $("hero-total").hidden = !cards;
-  $("hero-total").dataset.tip = "可用現金 + 投資部位，不扣負債\n淨資產 = 總資產 − 總負債";
-  $("hero-pnl").dataset.tip = "投資部位 − 成本 + VISA 卡餘額\n報酬率 = 績效損益 ÷ 成本";
-  $("hero-total").innerHTML = `<label>總資產 · ${currency}</label><div class="big">${d ? money(d.total_assets) : DASH}</div>
-    <span class="muted">淨資產 ${d ? money(d.net_worth) : DASH}</span>${cells([f.cash, f.investments, f.debt])}`;
-
-  const pnlHero = $("hero-pnl");
-  pnlHero.style.setProperty("--accent", d && d.pnl < 0 ? "var(--red)" : "var(--green)");
-  const mark = (delta) => (whole(delta) === 0 ? "持平" : `${delta > 0 ? "▲" : "▼"} ${money(Math.abs(delta))}`);
-  let change = "";
-  if (snap.last_record && snap.pnl_change !== null) {
-    change = `較 ${monthDay(snap.last_record.date)} 紀錄 <span class="${tone(snap.pnl_change)}">${mark(snap.pnl_change)}</span>`;
-  }
-  const t = snap.today;
-  const today = !d ? "" : t
-    ? `<div class="muted"${tip(TODAY_BASIS, "百分比是占總資產的比例")}>今日 <span class="${tone(t.pnl_twd)}">${mark(t.pnl_twd)}</span> <small class="${tone(t.pnl_twd)}">${spct(t.ratio, 2)}</small></div>`
-    : `<div class="muted"${tip("有持有的資產或匯率沒抓到比較基準")}>今日 ${DASH}</div>`;
-  pnlHero.innerHTML = `<label>績效損益${cards ? `<em${tip(...f.cost.note)}>成本 ${f.cost.value}</em>` : ""}</label>
-    <div class="big ${d ? tone(d.pnl) : "muted"}">${d ? signed(d.pnl) : DASH} <small>${d ? spct(d.pnl_ratio, 2) : ""}</small></div>
-    ${today}<div class="muted">${change}</div>${cards ? cells([f.holding, f.realized, f.unrecorded]) : ""}`;
-}
-
-// Pine's allocation strip: current weights on top, target weights as a thinner bar beneath.
-function renderAlloc(snap) {
-  const d = snap.dashboard;
-  if (!d) {
-    $("alloc").innerHTML = `<div class="muted">等待報價</div>`;
-    return;
-  }
-  const items = Object.keys(CATEGORY).map((key) => ({ ...CATEGORY[key], row: d.categories[key] }));
-  const gap = ({ row }) => `偏離 ${pp(row.deviation)}`;
-  const bar = (field) =>
-    items
-      .filter(({ row }) => row[field] > 0)
-      .map((item) => `<i${tip(item.name, shareNote(item.row), gap(item))} style="flex-grow:${item.row[field]};background:${item.color}"></i>`)
-      .join("");
-  const legend = items.map((item) => `<span${tip(`目標 ${pct(item.row.target)}`, gap(item))}><i style="background:${item.color}"></i>${item.name}<b>${pct(item.row.weight)}</b></span>`);
-  $("alloc").innerHTML = `<div class="legend">${legend.join("")}<em>上：目前 · 下：目標</em></div>
-    <div class="bar">${bar("weight")}</div><div class="bar target">${bar("target")}</div>`;
-}
-
-// 算式: one pane that adds the figures up. Cash plus investments is the total, less debt is the net worth.
-function renderAccounts(snap) {
-  const d = snap.dashboard;
-  const pane = $("accounts");
-  pane.hidden = settings.summary === "cards";
-  if (pane.hidden) return;
-  const f = summaryFigures(d);
-  const sub = (x) => (x.sub ? `<small class="${x.subCls}">${x.sub}</small>` : "");
-  // A thin bar under a term: each part is [share of total assets, colour].
-  const meter = (parts) => `<span class="meter">${parts.map(([share, color]) => `<i style="width:${Math.min(Math.max(share || 0, 0), 1) * 100}%;background:${color}"></i>`).join("")}</span>`;
-  const term = (sign, x, value, parts) => `<div class="eq"${tip(...x.note)}><i>${sign}</i><span>${x.label}${sub(x)}</span><b class="${x.cls}">${value}</b>${d ? meter(parts) : ""}</div>`;
-  const result = (label, value, note) => `<div class="eq sum"${tip(note)}><i>=</i><span>${label}</span><b>${d ? money(value) : DASH}</b></div>`;
-  const share = (key) => [d.categories[key].weight, CATEGORY[key].color];
-  const kv = (x) => `<div class="kv"${tip(...x.note)}><span>${x.label}</span><span class="${x.cls}">${x.value}</span></div>`;
-  pane.innerHTML = [
-    `<div class="grp"><span>資產怎麼組成</span><span>${currency}</span></div>`,
-    term("", f.cash, f.cash.value, d && [share("cash")]),
-    term("+", f.investments, f.investments.value, d && ["tw", "us", "crypto"].map(share)),
-    result("總資產", d && d.total_assets, "可用現金 + 投資部位，不扣負債"),
-    term("−", f.debt, d ? money(Math.abs(d.debt)) : DASH, d && [[d.debt_ratio, "var(--red)"]]),
-    result("淨資產", d && d.net_worth, "總資產 − 總負債"),
-    `<div class="grp"><span>損益怎麼來</span></div>`,
-    ...[f.cost, f.holding, f.realized, f.unrecorded].map(kv),
-  ].join("");
-}
 
 const TODAY_BASIS = "股票和匯率比昨日收盤，加密資產比 24 小時前";
 
@@ -297,56 +424,92 @@ const shareNote = (row) => `目前 ${pct(row.weight)}，目標 ${pct(row.target)
 const bandNote = (row) => `容許範圍 ${pct(row.band_low)} 到 ${pct(row.band_high)}`;
 const relativeNote = (row) => (row.relative_deviation === null ? "目前占比是 0，沒有相對偏離" : `相對偏離 ${pct(row.relative_deviation)}，提示門檻 ${pct(row.judge_ratio, 0)}`);
 const costNote = (row) => (whole(row.held_cost_twd) ? `持有成本 ${money(row.held_cost_twd)}` : "");
-const moveNote = (row, buy, sell) => (whole(row.rebalance_twd) === 0 ? "" : `${row.rebalance_twd > 0 ? buy : sell}約 ${money(Math.abs(row.rebalance_twd))}，回到目標 ${pct(row.target)}`);
 
-function renderTodo(snap) {
+/* ---------- 資產總覽 ---------- */
+
+function renderKpis(snap) {
   const d = snap.dashboard;
-  if (!d) {
-    $("todo-count").textContent = "";
-    $("todo").innerHTML = `<div class="todo-empty muted">${DASH}</div>`;
-    return;
-  }
-  const categories = d.todo_categories.map((key) => {
+  const since = snap.history.length ? `${snap.history.length} 筆週紀錄，自 ${snap.history[0].date.slice(0, 4)} 年 ${+snap.history[0].date.slice(5, 7)} 月起` : "還沒有週紀錄";
+  $("overview-info").dataset.tip = `${since}\n金額單位：${currency === "USD" ? "美金" : "新台幣"}`;
+  if (!d) return showWaiting("kpis");
+  const mark = (delta) => (whole(delta) === 0 ? "持平" : `${delta > 0 ? "▲" : "▼"} ${money(delta)}`);
+  const change = snap.last_record && snap.pnl_change !== null ? `較 ${monthDay(snap.last_record.date)} 紀錄 <span class="${tone(snap.pnl_change)}">${mark(snap.pnl_change)}</span>` : "";
+  const t = snap.today;
+  // twd is the amount behind the big number, for the flash; null when the card shows a dash.
+  const card = (label, name, big, twd, cls, note, hint, hero = "") =>
+    `<div class="kpi${hero ? " hero" : ""}"${hero ? ` style="--accent:${hero}"` : ""}${tip(...hint)}><label>${label}${icon(name)}</label><div class="big ${cls}"${twd === null ? "" : num(`kpi:${name}`, whole(twd))}>${big}</div><div class="note">${note}</div></div>`;
+  const html = [
+    card("績效損益", "activity", signed(d.pnl), d.pnl, tone(d.pnl), `<b class="chip ${tone(d.pnl)}">${spct(d.pnl_ratio, 2)}</b>${change}`, ["投資部位 − 成本 + VISA 卡餘額", "報酬率 = 績效損益 ÷ 成本"], d.pnl < 0 ? "var(--red)" : "var(--green)"),
+    card("總資產", "layers", money(d.total_assets), d.total_assets, "", `現金 ${money(d.cash)} · 投資 ${money(d.investments)}`, ["可用現金 + 投資部位，不扣負債"]),
+    card("淨資產", "wallet", money(d.net_worth), d.net_worth, "", `負債 ${money(d.debt)} · 負債比 ${pct(d.debt_ratio)}`, ["總資產 − 總負債", "負債比 = 總負債 ÷ 總資產"]),
+    t
+      ? card("今日損益", "trend", signed(t.pnl_twd), t.pnl_twd, tone(t.pnl_twd), `<span class="${tone(t.pnl_twd)}">${spct(t.ratio, 2)}</span> 占總資產 · 匯率 ${signed(t.fx_twd)}`, [TODAY_BASIS, "匯率那項是美金現金和 VISA 餘額跟著匯率的增減"])
+      : card("今日損益", "trend", DASH, null, "muted", "有持有的資產或匯率沒抓到比較基準", []),
+  ].join("");
+  if (swap($("kpis"), html)) $("kpis").querySelectorAll(".big").forEach(countUp);
+}
+
+// Pine's allocation strip: current weights, and the target weights as a thinner strip beneath.
+function strip(d, field, cls = "", labelFrom = 1) {
+  const keys = Object.keys(CATEGORY).filter((key) => d.categories[key][field] > 0);
+  return `<div class="strip ${cls}">${keys
+    .map((key) => {
+      const row = d.categories[key];
+      return `<i data-id="${field}:${key}"${tip(CATEGORY[key].name, shareNote(row), `偏離 ${pp(row.deviation)}`)} style="flex:${row[field]} 0 0;--cat:${CATEGORY[key].color}">${row[field] >= labelFrom ? pct(row[field]) : ""}</i>`;
+    })
+    .join("")}</div>`;
+}
+
+function renderAlloc(snap) {
+  const d = snap.dashboard;
+  if (!d) return showWaiting("alloc");
+  const keys = Object.keys(CATEGORY).sort((a, b) => d.categories[b].weight - d.categories[a].weight);
+  const lead = d.categories[keys[0]];
+  const rows = keys.map((key) => {
     const row = d.categories[key];
-    const { name, color } = CATEGORY[key];
-    return `<div class="todo"${tip(shareNote(row))}><span>${row.rebalance_twd > 0 ? "加碼" : "減碼"} <b style="color:${color}">${name}</b></span><b>${money(Math.abs(row.rebalance_twd))}</b></div>`;
+    return `<a class="alloc-row" href="#rebalance/${key}"${tip(shareNote(row), bandNote(row))}><span class="name">${dot(key)}${CATEGORY[key].name}</span><b>${pct(row.weight)}</b><small class="${row.status === "ok" ? "muted" : "warn"}">${pp(row.deviation)}</small>${icon("next")}</a>`;
   });
-  const assets = d.todo_assets.map((symbol) => {
-    const row = d.assets[symbol];
-    const amount = row.rebalance_quantity === null ? "" : ` <span class="muted">${qty(row.rebalance_quantity)}</span>`;
-    return `<div class="todo"${tip(shareNote(row), relativeNote(row))}><span>${row.rebalance_twd > 0 ? "買" : "賣"} <b style="color:${CATEGORY[row.category].color}">${symbol}</b>${amount}</span><b>${money(Math.abs(row.rebalance_twd))}</b></div>`;
-  });
-  const items = categories.concat(assets);
-  $("todo-count").textContent = `${items.length} 項`;
-  $("todo").innerHTML = items.length ? items.join("") : `<div class="todo-empty muted">配置接近目標</div>`;
+  swap($("alloc"), `<div class="alloc-lead"><strong>${pct(lead.weight)}</strong><span class="sub">${CATEGORY[keys[0]].name}，目標 ${pct(lead.target)}</span></div>
+    ${strip(d, "weight")}${strip(d, "target", "target")}<div class="alloc-list">${rows.join("")}</div>`);
 }
 
-const STATUS_LABEL = { over: "超標", watch: "注意", ok: "正常" };
-const DEVIATION_FULL = 0.1;
-const PNL_FULL = 0.3;
-
-const waiting = (id, note) => {
-  $(note).textContent = "";
-  $(id).innerHTML = `<div class="empty muted">等待報價</div>`;
-};
-
-function deviationCell(base, deviation, heat, note) {
-  if (deviation === null) return `<td class="muted">${DASH}</td>`;
-  const background = heat > 0 ? ` style="background:${mix(base, "var(--amber)", heat * 0.55)}"` : "";
-  return `<td${background}${tip(note)}>${pp(deviation)}</td>`;
+// Two sums: cash plus investments is the total, less debt is the net worth; and where the pnl comes from.
+function renderLedgers(snap) {
+  const d = snap.dashboard;
+  for (const label of document.querySelectorAll(".currency-label")) label.textContent = currency;
+  if (!d) return showWaiting("composition", "sources");
+  const meter = (parts) => `<span class="meter">${parts.map(([share, color]) => `<i style="width:${Math.min(Math.max(share || 0, 0), 1) * 100}%;background:${color}"></i>`).join("")}</span>`;
+  // twd is the amount the value prints, for the flash.
+  const term = (sign, label, twd, value, { cls = "", note = "", noteCls = "", parts = null, hint = [] } = {}) =>
+    `<div${tip(...hint)}><i>${sign}</i><dt>${label}${note ? `<small class="${noteCls}">${note}</small>` : ""}</dt><dd class="${cls}"${num(`ledger:${label}`, whole(twd))}>${value}</dd>${parts ? meter(parts) : ""}</div>`;
+  const sum = (label, twd, value, cls, hint) => `<div class="sum"${tip(hint)}><i>=</i><dt>${label}</dt><dd class="${cls}"${num(`ledger:${label}`, whole(twd))}>${value}</dd></div>`;
+  const share = (key) => [d.categories[key].weight, CATEGORY[key].color];
+  const cash = d.categories.cash;
+  swap($("composition"), [
+    term("", "可用現金", d.cash, money(d.cash), {
+      note: cash.deviation === null ? "" : `距目標 ${pp(cash.deviation)}`,
+      noteCls: cash.status === "over" ? "warn" : "",
+      parts: [share("cash")],
+      hint: ["四個銀行帳戶 + BITO 餘額 + 交易所美金餘額", `台幣 ${money(d.cash_bank_twd)}，美金 ${money(d.cash_usd_twd)}`, `目前占總資產 ${pct(cash.weight)}，目標 ${pct(cash.target)}`],
+    }),
+    term("+", "投資部位", d.investments, money(d.investments), { parts: ["tw", "us", "crypto"].map(share), hint: ["台股 + 美股 + 加密資產的市值"] }),
+    sum("總資產", d.total_assets, money(d.total_assets), "", "可用現金 + 投資部位，不扣負債"),
+    term("−", "總負債", d.debt, money(d.debt), { cls: "loss", note: `負債比 ${pct(d.debt_ratio)}`, parts: [[d.debt_ratio, "var(--red)"]], hint: ["試算表裡所有 DEBT 項目的加總", "負債比 = 總負債 ÷ 總資產"] }),
+    sum("淨資產", d.net_worth, money(d.net_worth), "", "總資產 − 總負債"),
+  ].join(""));
+  swap($("sources"), [
+    term("", "持有中", d.holding_pnl_total, signed(d.holding_pnl_total), { cls: tone(d.holding_pnl_total), hint: ["每個資產的現值 − 持有成本，加總"] }),
+    term("+", "已實現", d.realized_total, signed(d.realized_total), { cls: tone(d.realized_total), hint: ["每個資產已賣出部分的損益，加總"] }),
+    term("+", "未記錄", d.pnl_unrecorded, signed(d.pnl_unrecorded), { cls: tone(d.pnl_unrecorded), hint: ["績效損益 − 持有中 − 已實現", "沒有記進交易紀錄的買賣，例如開始記錄之前的操作和短線"] }),
+    sum("績效損益", d.pnl, signed(d.pnl), tone(d.pnl), "投資部位 − 成本 + VISA 卡餘額"),
+    term("", "成本", d.cost, money(d.cost), { cls: "muted", hint: ["目前還放在投資裡的本金", "台股成本 + 幣圈成本 − BITO 餘額 − 交易所美金餘額"] }),
+  ].join(""));
 }
 
-function pnlCell(base, row) {
-  const { pnl_twd: pnl, pnl_ratio: ratio } = row;
-  if (ratio === null || ratio === undefined) return `<td class="muted">${DASH}</td>`;
-  const background = ratio === 0 ? "" : ` style="background:${mix(base, ratio > 0 ? "var(--green)" : "var(--red)", 0.12 + 0.45 * Math.min(Math.abs(ratio) / PNL_FULL, 1))}"`;
-  return `<td class="${tone(pnl)}"${background}${tip(costNote(row))}>${whole(pnl) === 0 ? DASH : signed(pnl)}<small>${spct(ratio)}</small></td>`;
-}
-
-// How much today's moves changed a row's value, with the move as a percentage of yesterday's value.
-function todayCell(move, note) {
+// How much today's moves changed a row's value; the move as a percentage is in the hover note.
+function todayCell(move, note, id) {
   if (!move || whole(shown(move.twd)) === 0) return `<td class="muted"${tip(note)}>${DASH}</td>`;
-  return `<td class="${tone(move.twd)}"${tip(note)}>${signed(move.twd)}${move.ratio === null ? "" : `<small>${spct(move.ratio, 2)}</small>`}</td>`;
+  return `<td class="${tone(move.twd)}"${tip(move.ratio === null ? "" : `今日 ${spct(move.ratio, 2)}`, note)}${num(id, whole(move.twd))}>${signed(move.twd)}</td>`;
 }
 
 // A category's today: its assets added up, or for cash the rate's effect on USD cash and the VISA balance.
@@ -358,77 +521,129 @@ function categoryToday(snap, row) {
   return { twd, ratio: row.value_twd - twd ? twd / (row.value_twd - twd) : null };
 }
 
-function realizedCell(v) {
-  if (v === null || whole(v) === 0) return `<td class="muted">${DASH}</td>`;
-  return `<td class="${tone(v)}">${signed(v)}</td>`;
+function pnlCell(row, id) {
+  if (row.pnl_ratio === null || row.pnl_ratio === undefined || whole(row.pnl_twd) === 0) return `<td class="muted">${DASH}</td>`;
+  return `<td class="${tone(row.pnl_twd)}"${tip(costNote(row))}${num(id, whole(row.pnl_twd))}>${signed(row.pnl_twd)}<small class="${tone(row.pnl_twd)}">${spct(row.pnl_ratio)}</small></td>`;
 }
 
-const weightCell = (row) => `<td${tip(bandNote(row))}>${pct(row.weight)} <span class="muted">/ ${pct(row.target)}</span></td>`;
-
-function categoryRow(row, today) {
-  const { name, color } = CATEGORY[row.key];
-  const base = mix("var(--group)", color, 0.22);
-  const heat = row.deviation === null ? 0 : Math.min(Math.abs(row.deviation) / DEVIATION_FULL, 1);
-  const action = row.deviation === null ? DASH : Math.abs(row.deviation) <= 0.01 ? "維持" : row.deviation < 0 ? "增加配置" : "減少配置";
-  return `<tr class="cat" style="background:${base}"><td style="color:${color}">${name}</td><td></td><td>${amount(row.value_twd)}</td>${todayCell(today, row.key === "cash" ? "美金現金和 VISA 餘額跟著匯率的增減" : "")}${weightCell(row)}
-    ${deviationCell(base, row.deviation, heat, "類別容許目標上下 10 個百分點")}${pnlCell(base, row)}${realizedCell(row.realized_twd)}<td class="c"${tip(moveNote(row, "加碼", "減碼"))}>${action}</td></tr>`;
-}
-
-function cashRow(label, value, total) {
-  return `<tr class="child"><td class="muted">${label}</td><td></td><td>${amount(value)}</td><td class="muted">${DASH}</td><td>${total > 0 ? pct(value / total) : DASH}</td>
-    <td class="muted">${DASH}</td><td class="muted">${DASH}</td><td class="muted">${DASH}</td><td class="c muted">${DASH}</td></tr>`;
-}
-
-function assetRow(row, today) {
-  const heat = row.relative_deviation === null ? 0 : Math.min(row.relative_deviation / row.judge_ratio, 1);
-  const trade = whole(row.rebalance_twd) === 0 || row.rebalance_quantity === null ? DASH : `${row.rebalance_twd > 0 ? "買" : "賣"} ${qty(row.rebalance_quantity)}`;
-  const action = row.status === "over" && trade !== DASH ? `<span class="flag">${trade}</span>` : `<span class="muted">${trade}</span>`;
-  const held = row.position > 0 ? `<small>${qty(row.position)}</small>` : "";
-  const holding = row.position > 0 ? `持有數量 ${row.position.toLocaleString("en-US", { maximumFractionDigits: 8 })}` : "";
-  return `<tr class="child"><td${tip(holding, costNote(row))}>${row.symbol}${held}</td><td class="muted">${price(row.symbol, row.price)}</td><td>${amount(row.value_twd)}</td>${todayCell(row.position > 0 ? today : null, "")}${weightCell(row)}
-    ${deviationCell("var(--panel)", row.deviation, heat, relativeNote(row))}${pnlCell("var(--panel)", row)}${realizedCell(row.realized_twd)}<td class="c"${tip(moveNote(row, "買進", "賣出"))}>${action}</td></tr>`;
-}
+const realizedCell = (v) => (v === null || whole(v) === 0 ? `<td class="muted">${DASH}</td>` : `<td class="${tone(v)}">${signed(v)}</td>`);
+const weightCell = (row) => `<td${tip(bandNote(row))}>${pct(row.weight)} <span class="dim">/ ${pct(row.target)}</span></td>`;
 
 function renderPositions(snap) {
   const d = snap.dashboard;
-  if (!d) return waiting("positions", "positions-note");
+  if (!d) {
+    $("positions-note").textContent = "";
+    return showWaiting("positions");
+  }
   const assets = Object.values(d.assets);
+  const valueCell = (id, twd) => `<td${num(`pos:${id}:value`, whole(twd))}>${amount(twd)}</td>`;
   let rows = "";
   for (const key of Object.keys(CATEGORY)) {
-    rows += categoryRow(d.categories[key], categoryToday(snap, d.categories[key]));
-    if (key === "cash") rows += cashRow("台幣", d.cash_bank_twd, d.total_assets) + cashRow("美金", d.cash_usd_twd, d.total_assets);
-    for (const row of assets.filter((asset) => asset.category === key)) rows += assetRow(row, snap.today && snap.today.assets[row.symbol]);
+    const cat = d.categories[key];
+    rows += `<tr class="cat" style="--cat:${CATEGORY[key].color}" data-route="#rebalance/${key}"><td>${CATEGORY[key].name}</td><td></td>${valueCell(key, cat.value_twd)}${todayCell(categoryToday(snap, cat), key === "cash" ? "美金現金和 VISA 餘額跟著匯率的增減" : "", `pos:${key}:today`)}${weightCell(cat)}${pnlCell(cat, `pos:${key}:pnl`)}${realizedCell(cat.realized_twd)}<td>${icon("next", "ico caret")}</td></tr>`;
+    if (key === "cash") {
+      for (const [label, value] of [["台幣", d.cash_bank_twd], ["美金", d.cash_usd_twd]]) {
+        rows += `<tr class="child"><td class="muted">${label}</td><td></td>${valueCell(`cash-${label}`, value)}<td class="muted">${DASH}</td><td>${d.total_assets > 0 ? pct(value / d.total_assets) : DASH}</td><td class="muted">${DASH}</td><td class="muted">${DASH}</td><td></td></tr>`;
+      }
+    }
+    for (const row of assets.filter((asset) => asset.category === key)) {
+      const route = `#heatmap/${encodeURIComponent(row.symbol)}`;
+      const holding = row.position > 0 ? `持有數量 ${row.position.toLocaleString("en-US", { maximumFractionDigits: 8 })}` : "";
+      const today = row.position > 0 && snap.today ? snap.today.assets[row.symbol] : null;
+      rows += `<tr class="child" data-route="${route}"><td${tip(holding, costNote(row))}><a class="tick" href="${route}">${glyph(row.symbol, key)}${row.symbol}${row.position > 0 ? `<small>${qty(row.position)}</small>` : ""}</a></td><td class="muted">${price(row.symbol, row.price)}</td>${valueCell(row.symbol, row.value_twd)}${todayCell(today, "", `pos:${row.symbol}:today`)}${weightCell(row)}${pnlCell(row, `pos:${row.symbol}:pnl`)}${realizedCell(row.realized_twd)}<td>${icon("next", "ico caret")}</td></tr>`;
+    }
   }
   $("positions-note").textContent = `${assets.filter((row) => row.position > 0).length} 檔持倉 · 4 類資產`;
-  $("positions").innerHTML = `<table class="detail"><thead><tr><th>資產</th><th>價格</th><th>現值</th><th${tip("今天的漲跌讓現值增減多少，含匯率，小字是漲跌幅", TODAY_BASIS, "現金那列是美金現金和 VISA 餘額跟著匯率的增減")}>今日</th><th${tip("占總資產的比例。分母是總資產，不是淨資產")}>目前 / 目標</th>
-      <th${tip("目前占比 − 目標占比，單位是百分點", "底色愈深愈接近提示門檻，最深就是已經到了", "個別資產看相對偏離 ÷ 門檻，類別看偏離 ÷ 10 個百分點")}>偏離</th>
-      <th${tip("現值 − 持有成本，小字是持有報酬率", "底色在報酬率正負 30% 時最深")}>持有損益</th><th${tip("已經賣出的部分賺或賠多少")}>已實現</th>
-      <th class="c"${tip("回到目標占比要買賣的數量", "相對偏離達提示門檻時用琥珀色標出：加密資產 15%，股票 30%", "滑到各列看金額")}>再平衡</th></tr></thead>
-    <tbody>${rows}</tbody></table>`;
+  swap($("positions"), `<table class="detail"><thead><tr><th>資產</th><th>價格</th><th>現值</th><th${tip("今天的漲跌讓現值增減多少，含匯率，漲跌幅在滑鼠提示裡", TODAY_BASIS, "現金那列是美金現金和 VISA 餘額跟著匯率的增減")}>今日</th>
+    <th${tip("占總資產的比例。分母是總資產，不是淨資產")}>目前 / 目標</th><th${tip("現值 − 持有成本，小字是持有報酬率")}>持有損益</th><th${tip("已經賣出的部分賺或賠多少")}>已實現</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table>`);
 }
 
-function bullet(label, color, row, note) {
-  const weight = row.weight || 0;
-  const scale = 94 / Math.max(weight, row.band_high, 0.01);
-  return `<div class="bullet"${tip(shareNote(row), bandNote(row), note)}><b style="color:${color}">${label}</b>
-    <div class="track"><div class="band" style="left:${row.band_low * scale}%;width:${(row.band_high - row.band_low) * scale}%"></div>
-      <div class="now" style="width:${weight * scale}%;background:${color}"></div><div class="tgt" style="left:${row.target * scale}%"></div></div>
-    <span class="r">${pp(row.deviation)}</span><span class="chip ${row.status}">${STATUS_LABEL[row.status]}</span></div>`;
+/* ---------- 再平衡 ---------- */
+
+const STATUS_LABEL = { over: "超標", watch: "注意", ok: "正常" };
+// The row the rebalance page's detail shows, and the tile the heatmap's detail shows. The #hash sets them.
+const picked = { rebalance: "crypto", heatmap: "BTC" };
+
+// A category key or an asset symbol, with what the rebalance page needs to draw it.
+function item(d, key) {
+  if (d.categories[key]) return { kind: "category", key, row: d.categories[key], name: CATEGORY[key].name, category: key };
+  const row = d.assets[key];
+  return row ? { kind: "asset", key, row, name: key, category: row.category } : null;
 }
 
-function renderDeviation(snap) {
+function action(entry) {
+  const { kind, row } = entry;
+  if (whole(row.rebalance_twd) === 0) return null;
+  if (kind === "category") return { verb: row.rebalance_twd > 0 ? "加碼" : "減碼", size: "" };
+  return { verb: row.rebalance_twd > 0 ? "買" : "賣", size: row.rebalance_quantity === null ? "" : `${qty(row.rebalance_quantity)} ${unit(row)}` };
+}
+
+function todoItems(d) {
+  return d.todo_categories.map((key) => item(d, key)).concat(d.todo_assets.map((key) => item(d, key)));
+}
+
+function todoRow(entry) {
+  const act = action(entry);
+  if (!act) return "";
+  const hint = entry.kind === "asset" ? [shareNote(entry.row), relativeNote(entry.row)] : [shareNote(entry.row)];
+  return `<a class="todo" href="#rebalance/${encodeURIComponent(entry.key)}"${tip(...hint)}><span><span class="verb">${act.verb}</span><b style="color:${CATEGORY[entry.category].color}">${entry.name}</b>${act.size ? ` <span class="dim">${act.size}</span>` : ""}</span><b>${money(entry.row.rebalance_twd)}</b></a>`;
+}
+
+function track(id, row, color) {
+  const scale = 94 / Math.max(row.weight || 0, row.band_high, 0.01);
+  return `<span class="track" style="--cat:${color}"><span class="band" style="left:${row.band_low * scale}%;width:${(row.band_high - row.band_low) * scale}%"></span><span class="now" data-id="${esc(id)}" style="width:${(row.weight || 0) * scale}%"></span><span class="tgt" style="left:${row.target * scale}%"></span></span>`;
+}
+
+function renderRebalance(snap) {
   const d = snap.dashboard;
-  if (!d) return waiting("deviation", "deviation-note");
-  const categories = d.categories_by_deviation.map((key) => bullet(CATEGORY[key].name, CATEGORY[key].color, d.categories[key]));
-  const assets = d.assets_by_severity.map((symbol) => bullet(symbol, CATEGORY[d.assets[symbol].category].color, d.assets[symbol], relativeNote(d.assets[symbol])));
-  $("deviation-note").textContent = "白線 = 目標 · 灰帶 = 容許範圍";
-  $("deviation").innerHTML = `<div class="sub">類別（±10 個百分點）</div>${categories.join("")}
-    <div class="sub">個別資產（提示門檻內），依嚴重程度排序</div>${assets.join("")}`;
+  if (!d) {
+    $("todo-count").textContent = "";
+    return showWaiting("compare", "deviation", "todo", "rebalance-detail");
+  }
+  const legend = Object.keys(CATEGORY).map((key) => `<span>${dot(key)}${CATEGORY[key].name} ${pct(d.categories[key].weight)} → ${pct(d.categories[key].target)}</span>`);
+  swap($("compare"), `<div class="bar-line"><b>目前</b>${strip(d, "weight", "", 0)}</div><div class="bar-line"><b>目標</b>${strip(d, "target", "", 0)}</div><div class="legend">${legend.join("")}</div>`);
+
+  const row = (entry) => {
+    const r = entry.row;
+    const color = CATEGORY[entry.category].color;
+    const badge = entry.kind === "category" ? dot(entry.key) : glyph(entry.key, entry.category);
+    const hint = [shareNote(r), bandNote(r), entry.kind === "asset" && relativeNote(r)];
+    return `<tr data-route="#rebalance/${encodeURIComponent(entry.key)}" class="${picked.rebalance === entry.key ? "selected" : ""}"${tip(...hint)}><td><span class="tick">${badge}${entry.name}</span></td><td style="text-align:left">${track(entry.key, r, color)}</td><td class="${r.status === "ok" ? "" : "warn"}">${pp(r.deviation)}</td><td><span class="status-chip ${r.status}">${STATUS_LABEL[r.status]}</span></td></tr>`;
+  };
+  swap($("deviation"), `<table class="detail deviation"><thead><tr><th>項目</th><th style="text-align:left">目前 vs 目標</th><th>偏離</th><th>狀態</th></tr></thead><tbody>
+    <tr class="section"><td colspan="4">類別（容許 ±10 個百分點）</td></tr>${d.categories_by_deviation.map((key) => row(item(d, key))).join("")}
+    <tr class="section"><td colspan="4">個別資產，依嚴重程度排序</td></tr>${d.assets_by_severity.map((key) => row(item(d, key))).join("")}</tbody></table>`);
+
+  const todos = todoItems(d);
+  $("todo-count").textContent = `${todos.length} 項`;
+  swap($("todo"), todos.length ? todos.map(todoRow).join("") : `<div class="empty muted">配置接近目標</div>`);
+
+  const entry = item(d, picked.rebalance) || item(d, "crypto");
+  const r = entry.row;
+  const act = action(entry);
+  const children = entry.kind === "category" ? todos.filter((other) => other.kind === "asset" && other.category === entry.key) : [];
+  const ledger = [
+    field("現值", `${amount(r.value_twd)} ${currency}`),
+    field("目前 / 目標", `${pct(r.weight)} / ${pct(r.target)}`),
+    field("容許範圍", `${pct(r.band_low)} – ${pct(r.band_high)}`),
+    field("偏離", pp(r.deviation)),
+    entry.kind === "asset" ? field("相對偏離 / 門檻", r.relative_deviation === null ? "目前占比是 0" : `${pct(r.relative_deviation)} / ${pct(r.judge_ratio, 0)}`) : "",
+  ];
+  swapDetail($("rebalance-detail"), entry.key, `<div class="eyebrow">${entry.kind === "category" ? "選定類別" : "選定資產"}</div>
+    <div class="detail-title">${entry.kind === "asset" ? glyph(entry.key, entry.category) : ""}<h2 style="color:${CATEGORY[entry.category].color}">${entry.name}</h2><span class="status-chip ${r.status}">${STATUS_LABEL[r.status]}</span></div>
+    <div class="eyebrow">${act ? `${act.verb}多少回到目標` : "調整狀態"}</div>
+    <div class="detail-big ${act ? "warn" : ""}">${act ? `${money(r.rebalance_twd)}<small>${currency}</small>` : "維持"}</div>
+    ${act && act.size ? `<div class="sub">約 ${act.size}</div>` : ""}
+    <div class="divider"></div><dl class="ledger plain">${ledger.join("")}</dl>
+    ${children.length ? `<div class="divider"></div><div class="eyebrow">這個類別的資產待辦</div>${children.map(todoRow).join("")}` : ""}`);
 }
+
+/* ---------- 持倉熱圖 ---------- */
 
 function treemap(items, x, y, w, h, out) {
   if (items.length === 1) return out.push({ ...items[0], x, y, w, h });
-  const total = items.reduce((sum, item) => sum + item.size, 0);
+  const total = items.reduce((sum, entry) => sum + entry.size, 0);
   let cut = 1;
   let first = items[0].size;
   while (cut < items.length - 1 && first + items[cut].size <= total / 2) first += items[cut++].size;
@@ -461,42 +676,93 @@ function mapInfo([mid, deep], byDay) {
   const rows = [
     ["gain-3", `≥ +${n(deep)}`], ["gain-2", `+${n(mid)} ~ +${n(deep)}`], ["gain-1", `0 ~ +${n(mid)}`],
     ["loss-1", `0 ~ −${n(mid)}`], ["loss-2", `−${n(mid)} ~ −${n(deep)}`], ["loss-3", `≤ −${n(deep)}`],
-    ["flat", byDay ? "沒動或沒抓到比較基準" : "沒有報酬率（現金）"],
+    ["flat", byDay ? "沒動或沒抓到比較基準" : "沒有報酬率"],
+    ["cash", "現金，固定用藍色，不看漲跌"],
   ];
   const basis = byDay
     ? `今日漲跌：${TODAY_BASIS}。門檻參考加密貨幣熱圖的 24 小時色階（Coin360 在 5% 轉為強烈，cryptoheatmap.app 在 10% 最深），股票也套用同一組。`
     : "持有報酬率：現值比持有成本。";
-  return `<h4>熱圖顏色</h4>${rows.map(([shade, label]) => `<div class="row"><i style="background:var(--tile-${shade})"></i>${label}</div>`).join("")}<div class="note">${basis}</div>`;
+  return `<h4>熱圖顏色 · 面積是現值</h4>${rows.map(([shade, label]) => `<div class="row"><i style="background:var(--tile-${shade})"></i>${label}</div>`).join("")}<div class="note">${basis}</div>`;
 }
 
 function renderMap(snap) {
   const d = snap.dashboard;
-  if (!d) return waiting("map", "map-note");
-  const t = settings.heatmap === "today" ? snap.today : null;
   const byDay = settings.heatmap === "today";
-  const cash = { label: "現金", size: d.cash, weight: d.categories.cash.weight, ratio: t ? t.cash.ratio : null, note: t ? `今日 ${signed(t.cash.twd)}，美金部分跟著匯率` : "" };
-  const assets = Object.values(d.assets).map((row) => {
-    if (!byDay) return { label: row.symbol, size: row.value_twd, weight: row.weight, ratio: row.pnl_ratio, note: `持有損益 ${signed(row.pnl_twd)}` };
-    const move = t && t.assets[row.symbol];
-    return { label: row.symbol, size: row.value_twd, weight: row.weight, ratio: move ? move.ratio : null, note: move ? `今日 ${signed(move.twd)}，含匯率` : "沒抓到比較基準" };
-  });
-  const items = [cash].concat(assets).filter((item) => item.size > 0).sort((a, b) => b.size - a.size);
-  $("map-note").textContent = byDay ? "面積 = 現值 · 顏色 = 今日漲跌" : "面積 = 現值 · 顏色 = 持有報酬率";
+  $("map-mode").innerHTML = Object.entries(PAGE_CHOICES.heatmap.choices).map(([value, name]) => `<button type="button" data-value="${value}" aria-pressed="${settings.heatmap === value}">${name}</button>`).join("");
   $("map-info").innerHTML = mapInfo(TILE_STEPS[settings.heatmap], byDay);
+  const box = $("map");
+  if (!d) return showWaiting("map", "asset-detail");
+  renderAssetDetail(snap);
+  // Laid out in pixels so each split follows the panel's real proportions; a hidden page has none yet.
+  const width = box.clientWidth;
+  const height = box.clientHeight;
+  if (!width || !height) return;
+  box.dataset.size = `${width}x${height}`;
+  const t = byDay ? snap.today : null;
+  const cash = { id: "現金", category: "cash", size: d.cash, weight: d.categories.cash.weight, ratio: t ? t.cash.ratio : null, note: t ? `今日 ${signed(t.cash.twd)}，美金部分跟著匯率` : "" };
+  const assets = Object.values(d.assets).map((row) => {
+    if (!byDay) return { id: row.symbol, category: row.category, size: row.value_twd, weight: row.weight, ratio: row.pnl_ratio, note: `持有損益 ${signed(row.pnl_twd)}` };
+    const move = t && t.assets[row.symbol];
+    return { id: row.symbol, category: row.category, size: row.value_twd, weight: row.weight, ratio: move ? move.ratio : null, note: move ? `今日 ${signed(move.twd)}，含匯率` : "沒抓到比較基準" };
+  });
+  const items = [cash].concat(assets).filter((entry) => entry.size > 0).sort((a, b) => b.size - a.size);
   if (!items.length) {
-    $("map").innerHTML = `<div class="empty muted">沒有持倉</div>`;
+    swap(box, `<div class="empty muted">沒有持倉</div>`);
     return;
   }
-  const tiles = treemap(items, 0, 0, 100, 100, []).map((t) => {
-    const lines = [pct(t.weight)].concat(t.ratio === null ? [] : [spct(t.ratio, byDay ? 2 : 1)]).join("<br>");
-    return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio, TILE_STEPS[settings.heatmap])}"><b>${t.label}</b>${lines}</div>`;
-  });
-  $("map").innerHTML = `<div class="map">${tiles.join("")}</div>`;
+  // Tiles are redrawn on every pick, so the selection ring cannot use a CSS transition: the old
+  // tile's ring fades out and the new one's fades in by hand.
+  const wasPicked = box.querySelector('.tile[aria-pressed="true"]')?.dataset.id;
+  // Tiles only fade in on first entry: growing from zero width reads as a wipe across the map.
+  const entering = swap(box, treemap(items, 0, 0, width, height, [])
+    .map((tile) => {
+      const place = `left:${(100 * tile.x) / width}%;top:${(100 * tile.y) / height}%;width:${(100 * tile.w) / width}%;height:${(100 * tile.h) / height}%`;
+      return `<button type="button" class="tile" data-id="${esc(tile.id)}" data-route="#heatmap/${encodeURIComponent(tile.id)}" aria-pressed="${picked.heatmap === tile.id}"${tip(`現值 ${money(tile.size)}`, tile.note)} style="${place};background:${tile.category === "cash" ? "var(--tile-cash)" : tileColor(tile.ratio, TILE_STEPS[settings.heatmap])}"><b>${tile.id}</b><span>${pct(tile.weight)}</span><small>${tile.ratio === null ? "" : spct(tile.ratio, byDay ? 2 : 1)}</small><i class="ring"></i></button>`;
+    })
+    .join(""), { grow: false });
+  if (entering || wasPicked === picked.heatmap) return;
+  for (const tile of box.querySelectorAll(".tile")) {
+    const ring = tile.querySelector(".ring");
+    if (tile.dataset.id === wasPicked) play(ring, [{ opacity: 1 }, { opacity: 0 }]);
+    else if (tile.dataset.id === picked.heatmap) play(ring, [{ opacity: 0 }, { opacity: 1 }]);
+  }
 }
 
+function renderAssetDetail(snap) {
+  const d = snap.dashboard;
+  const t = snap.today;
+  if (picked.heatmap === "現金") {
+    const cash = d.categories.cash;
+    swapDetail($("asset-detail"), "現金", `<div class="eyebrow">持倉明細</div><div class="detail-title">${glyph("現金", "cash")}<h2>現金</h2></div>
+      <div class="eyebrow">可用現金</div><div class="detail-big">${money(d.cash)}<small>${currency}</small></div><div class="divider"></div>
+      <dl class="ledger plain">${field("台幣", amount(d.cash_bank_twd), "四個銀行帳戶 + BITO 餘額")}${field("美金", amount(d.cash_usd_twd), "交易所美金餘額")}${field("今日匯率影響", t ? `<span class="${tone(t.fx_twd)}">${signed(t.fx_twd)}</span>` : DASH, "美金現金和 VISA 餘額跟著匯率的增減")}${field("目前 / 目標", `${pct(cash.weight)} / ${pct(cash.target)}`)}${field("偏離", pp(cash.deviation))}</dl>
+      <div class="divider"></div><a class="text-link" href="#rebalance/cash">看現金的再平衡 ${icon("arrow")}</a>`);
+    return;
+  }
+  const row = d.assets[picked.heatmap] || Object.values(d.assets)[0];
+  const move = t && row.position > 0 ? t.assets[row.symbol] : null;
+  const act = action({ kind: "asset", row });
+  const trade = !act || !act.size ? "維持" : `${act.verb} ${act.size}（約 ${money(row.rebalance_twd)}）`;
+  swapDetail($("asset-detail"), row.symbol, `<div class="eyebrow">持倉明細</div>
+    <div class="detail-title">${glyph(row.symbol, row.category)}<h2>${row.symbol}</h2><span class="sub">${CATEGORY[row.category].name} · ${price(row.symbol, row.price)} ${row.currency}</span></div>
+    <div class="eyebrow">今日損益</div>
+    <div class="detail-big ${move ? tone(move.twd) : "muted"}">${move && whole(shown(move.twd)) ? signed(move.twd) : DASH}<small>${move && move.ratio !== null ? spct(move.ratio, 2) : ""}</small></div>
+    <div class="divider"></div>
+    <dl class="ledger plain">${field("現值", `${amount(row.value_twd)} ${currency}`)}${field("持有數量", row.position > 0 ? `${qty(row.position)} ${unit(row)}` : DASH)}${field("持有成本", amount(row.held_cost_twd))}${field("持有損益", row.pnl_ratio === null ? DASH : `<span class="${tone(row.pnl_twd)}">${signed(row.pnl_twd)}（${spct(row.pnl_ratio)}）</span>`)}${field("已實現", whole(shown(row.realized_twd)) ? `<span class="${tone(row.realized_twd)}">${signed(row.realized_twd)}</span>` : DASH)}${field("目前 / 目標", `${pct(row.weight)} / ${pct(row.target)}`, bandNote(row))}${field("再平衡", `<span class="${row.status === "over" ? "warn" : ""}">${trade}</span>`, relativeNote(row))}</dl>
+    <div class="divider"></div><a class="text-link" href="#rebalance/${encodeURIComponent(row.symbol)}">看 ${row.symbol} 的偏離 ${icon("arrow")}</a>`);
+}
+
+// Showing the page also counts as a resize, right after route() drew the map at that size; a second
+// draw then would replace the tiles that are still fading in.
+new ResizeObserver(() => {
+  const box = $("map");
+  if (lastSnap && page === "heatmap" && box.dataset.size !== `${box.clientWidth}x${box.clientHeight}`) renderMap(lastSnap);
+}).observe($("map"));
+
+/* ---------- 走勢圖 ---------- */
+
 // The chart library takes colours as values, so read the page's palette (six-digit hex) once.
-const palette = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const chartColours = () => ({ up: palette("--green"), down: palette("--red"), grid: palette("--line"), muted: palette("--muted"), text: palette("--text") });
+const chartColours = () => ({ up: cssVar("--green"), down: cssVar("--red"), grid: cssVar("--line"), muted: cssVar("--muted"), text: cssVar("--text"), band: cssVar("--band") });
 // Axis labels for values already in the display currency: 萬 for TWD, k for USD, always to one
 // decimal so the last-value label does not switch precision as pnl crosses 10 units.
 const axisAmount = (v) => {
@@ -528,17 +794,28 @@ let pnlChart = null;
 // Share of the chart's width kept empty beside the data.
 const CHART_MARGIN = 0.03;
 
+function pressRange(key) {
+  for (const button of $("ranges").children) button.setAttribute("aria-pressed", String(button.dataset.range === key));
+}
+
+$("ranges").innerHTML = RANGE_BUTTONS.map((key) => `<button type="button" data-range="${key}">${SETTINGS.range.choices[key]}</button>`).join("");
+$("ranges").onclick = (event) => {
+  const button = event.target.closest("button[data-range]");
+  if (button && pnlChart) showRange(button.dataset.range);
+};
+
 function createPnlChart(box) {
   const LC = LightweightCharts;
   const CHART = chartColours();
   const chart = LC.createChart(box, {
     autoSize: true,
-    layout: { background: { type: "solid", color: "transparent" }, textColor: CHART.muted, fontSize: 11, fontFamily: palette("--font") },
-    grid: { vertLines: { color: CHART.grid }, horzLines: { color: CHART.grid } },
+    layout: { background: { type: "solid", color: "transparent" }, textColor: CHART.muted, fontSize: 11, fontFamily: cssVar("--font") },
+    grid: { vertLines: { visible: false }, horzLines: { color: CHART.grid } },
     rightPriceScale: { borderVisible: false },
     // One point per calendar day is far more points than pixels; the default minimum spacing of half a
     // pixel would stop fitContent short of the oldest records.
     timeScale: { borderVisible: false, minBarSpacing: 0.02 },
+    crosshair: { vertLine: { labelBackgroundColor: CHART.band }, horzLine: { labelBackgroundColor: CHART.band } },
     localization: { locale: "zh-TW", dateFormat: "yyyy-MM-dd", priceFormatter: axisAmount },
   });
   // The dashboard's own daily records, faint and under the weekly line; added first so it draws beneath.
@@ -570,13 +847,14 @@ function createPnlChart(box) {
   const pulse = box.appendChild(Object.assign(document.createElement("div"), { className: "pulse", hidden: true }));
   // The whole history, with CHART_MARGIN of the width left empty on each side: a little air before the
   // first record and room for the latest dot.
-  const fit = () => {
+  const full = () => {
     const width = (state.count - 1) / (1 - 2 * CHART_MARGIN);
-    chart.timeScale().setVisibleLogicalRange({ from: -CHART_MARGIN * width, to: state.count - 1 + CHART_MARGIN * width });
+    return { from: -CHART_MARGIN * width, to: state.count - 1 + CHART_MARGIN * width };
   };
-  $("chart-fit").onclick = fit;
-  box.ondblclick = fit;
-  const state = { chart, history, daily, live, pulse, fit, colours: CHART, count: 0, latest: null, marks: LC.createSeriesMarkers(history, []), records: [], note: "" };
+  const fit = () => chart.timeScale().setVisibleLogicalRange(full());
+  box.ondblclick = () => showRange("all");
+  // glide is the running range animation, if any.
+  const state = { chart, history, daily, live, pulse, full, glide: null, colours: CHART, count: 0, latest: null, marks: LC.createSeriesMarkers(history, []), records: [], note: "" };
   // The first record is where the data starts. Zooming out stops at the whole history, and dragging right
   // stops with the same small margin before the first record at any zoom.
   chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
@@ -600,12 +878,12 @@ function createPnlChart(box) {
   chart.subscribeCrosshairMove((param) => {
     const note = $("chart-note");
     if (!param.time || !state.records.length) {
-      note.textContent = state.note;
+      note.innerHTML = state.note;
       return;
     }
     const at = Date.parse(chartDay(param.time));
     const near = state.records.reduce((a, b) => (Math.abs(Date.parse(b.date) - at) < Math.abs(Date.parse(a.date) - at) ? b : a));
-    note.innerHTML = `${near.date} <b class="${tone(near.pnl_twd)}">${signed(near.pnl_twd)}</b>`;
+    note.innerHTML = `${near.date.replaceAll("-", "/")} · 週紀錄<b class="${tone(near.pnl_twd)}">${signed(near.pnl_twd)}</b>`;
     // Most days are empty points, so the built-in magnet has nothing to hold on to there.
     // Move the crosshair onto the nearest record; the event that move raises stops here.
     if (chartDay(param.time) !== near.date) chart.setCrosshairPosition(shown(near.pnl_twd), near.date, history);
@@ -613,17 +891,28 @@ function createPnlChart(box) {
   return state;
 }
 
-// Open the chart on the range chosen in the settings. The series holds one point per calendar day,
-// so a number of days is a number of points; a little room stays free on the right for the latest dot.
-function showDefaultRange(count) {
-  const days = RANGE_DAYS[settings.range];
+// Show the last `days` of history; the series holds one point per calendar day, so a number of days is a
+// number of points, and a little room stays free on the right for the latest dot. The view glides there,
+// except when the chart is first drawn.
+function showRange(key, glide = true) {
+  pressRange(key);
+  const days = RANGE_DAYS[key];
+  const count = pnlChart.count;
+  const target = !days || days >= count ? pnlChart.full() : { from: count - 1 - days, to: count - 1 + days * 0.06 };
   const scale = pnlChart.chart.timeScale();
-  if (!days || days >= count) return pnlChart.fit();
-  scale.setVisibleLogicalRange({ from: count - 1 - days, to: count - 1 + days * 0.06 });
+  const start = scale.getVisibleLogicalRange();
+  pnlChart.glide?.cancel();
+  if (!glide || !start) return scale.setVisibleLogicalRange(target);
+  const state = pnlChart;
+  state.glide = tween(MOTION.slow, (k) => {
+    if (pnlChart !== state) return state.glide.cancel();
+    scale.setVisibleLogicalRange({ from: start.from + (target.from - start.from) * k, to: start.to + (target.to - start.to) * k });
+  });
 }
 
 function renderChart(snap) {
   const box = $("chart");
+  $("chart-count").textContent = snap.history.length ? `· ${snap.history.length} 筆週紀錄${snap.daily.length ? ` · ${snap.daily.length} 筆每日紀錄` : ""}` : "";
   if (!snap.history.length) {
     if (pnlChart) pnlChart.chart.remove();
     pnlChart = null;
@@ -641,7 +930,8 @@ function renderChart(snap) {
   const today = snap.computed_at.slice(0, 10);
   const now = snap.dashboard && today > last.date ? { time: today, value: shown(snap.dashboard.pnl) } : null;
   pnlChart.records = snap.history;
-  pnlChart.note = `${snap.history.length} 筆紀錄 · 最後 ${monthDay(last.date)}`;
+  const latestTwd = now ? snap.dashboard.pnl : last.pnl_twd;
+  pnlChart.note = `${(now ? today : last.date).replaceAll("-", "/")} · ${now ? "即時" : "最後一筆紀錄"}<b class="${tone(latestTwd)}">${signed(latestTwd)} ${currency}</b>`;
   const end = now ? today : last.date;
   const points = dailySeries(snap.history, end);
   pnlChart.history.setData(points);
@@ -654,19 +944,82 @@ function renderChart(snap) {
   pnlChart.pulse.style.color = pnlChart.latest.value >= 0 ? CHART.up : CHART.down;
   pnlChart.marks.setMarkers(
     [
-      { record: snap.history_high, label: "最高", position: "aboveBar" },
-      { record: snap.history_low, label: "最低", position: "belowBar" },
+      { record: snap.history_high, label: "最高", position: "aboveBar", shape: "arrowDown", color: CHART.up },
+      { record: snap.history_low, label: "最低", position: "belowBar", shape: "arrowUp", color: CHART.down },
     ]
-      .map(({ record, label, position }) => ({ time: record.date, position, shape: "circle", color: CHART.text, text: `${label} ${signed(record.pnl_twd)}` }))
+      .map(({ record, label, position, shape, color }) => {
+        const v = shown(record.pnl_twd);
+        return { time: record.date, position, shape, color, text: `${label} ${whole(v) > 0 ? "+" : ""}${axisAmount(v)}` };
+      })
       .sort((a, b) => a.time.localeCompare(b.time))
   );
-  if (first) {
-    showDefaultRange(points.length);
-    $("chart-note").textContent = pnlChart.note;
-  }
+  if (first) showRange(settings.range, false);
+  $("chart-note").innerHTML = pnlChart.note;
 }
 
-const RENDERERS = [renderTape, renderAlloc, renderHeroes, renderAccounts, renderTodo, renderPositions, renderDeviation, renderMap, renderChart];
+/* ---------- 頁面 ---------- */
+
+// null until the first route(), which then only fades its page in.
+let page = null;
+
+function placeNavPill() {
+  const link = document.querySelector(`[data-nav="${page}"]`);
+  const pill = $("nav-pill");
+  pill.style.width = `${link.offsetWidth}px`;
+  pill.style.transform = `translateX(${link.offsetLeft}px)`;
+}
+
+// Both fire after the first route() below has set the page.
+new ResizeObserver(placeNavPill).observe(document.querySelector(".bottom-nav"));
+document.fonts.ready.then(placeNavPill);
+
+// #overview, #rebalance/<category or symbol>, #heatmap/<symbol or 現金>.
+function route() {
+  const [name, raw] = location.hash.slice(1).split("/");
+  const previous = page;
+  page = Object.hasOwn(PAGES, name) ? name : "overview";
+  let key = null;
+  try {
+    key = raw ? decodeURIComponent(raw) : null;
+  } catch (error) {
+    key = null;
+  }
+  if (key && page !== "overview") picked[page] = key;
+  for (const id of Object.keys(PAGES)) $(id).hidden = id !== page;
+  for (const link of document.querySelectorAll("[data-nav]")) {
+    if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  // The highlight jumps to its first page and slides from then on.
+  if (previous) document.querySelector(".bottom-nav").classList.add("placed");
+  placeNavPill();
+  document.title = `${PAGES[page]} · 資產儀表板`;
+  if (lastSnap) renderPage(lastSnap);
+  if (previous === page) return;
+  window.scrollTo(0, 0);
+  // The new page comes in from the side its tab sits on, relative to the old one. The heatmap only
+  // fades: sliding the whole map sideways is too much movement for one big picture.
+  const order = Object.keys(PAGES);
+  const side = previous && page !== "heatmap" ? Math.sign(order.indexOf(page) - order.indexOf(previous)) : 0;
+  play($(page), [{ opacity: 0, transform: `translateX(${side * 20}px)` }, { opacity: 1, transform: "none" }]);
+}
+
+window.addEventListener("hashchange", route);
+
+// Only the page on screen is drawn; the others are drawn when they are opened.
+function renderPage(snap) {
+  if (page === "overview") {
+    renderKpis(snap);
+    renderAlloc(snap);
+    renderLedgers(snap);
+    renderPositions(snap);
+    renderChart(snap);
+  } else if (page === "rebalance") {
+    renderRebalance(snap);
+  } else {
+    renderMap(snap);
+  }
+}
 
 let lastSnap = null;
 
@@ -677,7 +1030,8 @@ function render(snap) {
   currency = settings.currency === "USD" && rate ? "USD" : "TWD";
   fx = currency === "USD" ? 1 / rate : 1;
   renderAlerts(snap.errors);
-  for (const renderer of RENDERERS) renderer(snap);
+  renderTape(snap);
+  renderPage(snap);
   if (tipAnchor && !tipAnchor.isConnected) showTip(null);
 }
 
@@ -691,5 +1045,7 @@ async function load() {
   }
 }
 
+showWaiting(...Object.keys(WAITING));
+route();
 load();
 setInterval(load, REFRESH_MS);

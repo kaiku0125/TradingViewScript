@@ -9,6 +9,7 @@
 - `docs/adr/0005-one-python-calculation-shared-with-sync.md`：計算和抓價共用、驗證方式
 - `docs/adr/0006-dashboard-uses-stdlib-only.md`：技術、啟動方式、畫面行為
 - `docs/adr/0008-daily-records-outside-pnlrebalance.md`：每日紀錄存在哪裡、誰寫
+- `docs/adr/0009-dashboard-three-pages.md`：2026-12-05 起改成三頁和第三套配色「深海」
 - `docs/dashboard-spec.md`：Pine 版的畫面規格，版面和配色以它為參考
 
 ## 範圍

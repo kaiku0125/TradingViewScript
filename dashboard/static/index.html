@@ -2,8 +2,11 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>資產儀表板</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The page is dark already; tell Dark Reader not to recolour the themes. -->
+<meta name="darkreader-lock">
+<meta name="color-scheme" content="dark">
+<title>資產總覽 · 資產儀表板</title>
 <link rel="stylesheet" href="style.css">
 <script>
 // Apply the saved colour theme before the first paint.
@@ -11,40 +14,83 @@ try { document.documentElement.dataset.theme = localStorage.getItem("theme") || 
 </script>
 </head>
 <body>
+<!-- Interface glyphs from Feather Icons, MIT License, Copyright (c) 2013–2017 Cole Bemis. -->
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18m0-8h9"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8.11 2.79M22 12A10 10 0 0 0 12 2v10Z"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+</svg>
+
+<header id="tape" class="tape">
+  <span class="tape-label">行情</span>
+  <div id="quotes" class="quotes"><div class="reel"></div></div>
+  <div id="status" class="status"><span id="lamp" class="lamp" hidden></span><span id="status-text" class="status-text"></span></div>
+  <button type="button" id="settings-button" class="gear" aria-label="設定" aria-expanded="false" aria-controls="settings"><svg class="ico"><use href="#i-gear"/></svg></button>
+  <div id="settings" class="settings" hidden></div>
+</header>
 <div id="alerts" class="alerts" hidden></div>
-<main class="board">
-  <div id="tape" class="tape">
-    <div id="quotes" class="quotes"><div class="reel"></div></div>
-    <div id="status" class="status"></div>
-    <button type="button" id="settings-button" class="icon-button" aria-label="設定" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <div id="settings" class="settings" hidden></div>
-  </div>
-  <section id="alloc" class="pane pane-alloc"></section>
-  <div class="side">
-    <section id="hero-total" class="hero"></section>
-    <section id="hero-pnl" class="hero pnl"></section>
-    <section id="accounts" class="pane"></section>
-    <section class="pane">
-      <h3><span>再平衡待辦</span><span id="todo-count"></span></h3>
-      <div id="todo"></div>
-    </section>
-  </div>
-  <section class="pane pane-positions">
-    <h3><span>持倉明細</span><span id="positions-note"></span></h3>
-    <div id="positions" class="pane-body"></div>
+
+<nav class="bottom-nav" aria-label="主要導覽">
+  <span id="nav-pill" class="nav-pill" aria-hidden="true"></span>
+  <a href="#overview" data-nav="overview"><svg class="ico"><use href="#i-home"/></svg><span>資產總覽</span></a>
+  <a href="#rebalance" data-nav="rebalance"><svg class="ico"><use href="#i-sliders"/></svg><span>再平衡</span></a>
+  <a href="#heatmap" data-nav="heatmap"><svg class="ico"><use href="#i-grid"/></svg><span>持倉熱圖</span></a>
+</nav>
+
+<main class="content">
+  <section id="overview" class="page">
+    <div class="page-head"><h1>資產總覽</h1><span id="overview-info" class="info-button" tabindex="0" role="note" aria-label="說明">i</span></div>
+    <div id="kpis" class="kpis"></div>
+    <div class="grid-main">
+      <article class="panel chart-panel">
+        <div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-activity"/></svg><h2>績效損益走勢</h2></div><div id="ranges" class="seg"></div></div>
+        <div id="chart-note" class="chart-note"></div>
+        <div id="chart" class="chart-box"></div>
+        <div class="chart-foot"><i class="key up"></i><i class="key down"></i>週紀錄<i class="key faint"></i>每日紀錄<i class="key dash"></i>即時<span id="chart-count"></span></div>
+      </article>
+      <article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-pie"/></svg><h2>資產配置</h2></div><span class="sub">上：目前 · 下：目標</span></div><div id="alloc"></div></article>
+    </div>
+    <div class="grid-even">
+      <article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-wallet"/></svg><h2>資產怎麼組成</h2></div><span class="sub currency-label"></span></div><dl id="composition" class="ledger"></dl></article>
+      <article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-trend"/></svg><h2>損益怎麼來</h2></div><span class="sub currency-label"></span></div><dl id="sources" class="ledger"></dl></article>
+    </div>
+    <article class="panel">
+      <div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-layers"/></svg><h2>持倉明細</h2></div><span id="positions-note" class="sub"></span></div>
+      <div id="positions" class="table-wrap"></div>
+    </article>
   </section>
-  <section class="pane pane-deviation">
-    <h3><span>偏離監控</span><span id="deviation-note"></span></h3>
-    <div id="deviation" class="pane-body"></div>
+
+  <section id="rebalance" class="page" hidden>
+    <div class="page-head"><h1>再平衡工作台</h1><span class="info-button" tabindex="0" role="note" aria-label="說明" data-tip="比較目前和目標配置。偏離監控的白線是目標，灰帶是容許範圍。&#10;點一列，右邊會列出要加減碼或買賣多少。">i</span></div>
+    <article class="panel gap-below"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-sliders"/></svg><h2>資產配置比較</h2></div><span class="sub">占總資產</span></div><div id="compare"></div></article>
+    <div class="grid-side">
+      <article class="panel"><div class="panel-head"><h2>偏離監控</h2><span class="sub">類別容許 ±10 pp · 資產看相對偏離門檻</span></div><div id="deviation" class="table-wrap"></div></article>
+      <div class="stack-col">
+        <article class="panel"><div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-check"/></svg><h2>再平衡待辦</h2></div><span id="todo-count" class="sub"></span></div><div id="todo"></div></article>
+        <article id="rebalance-detail" class="panel"></article>
+      </div>
+    </div>
   </section>
-  <section class="pane pane-chart">
-    <h3><span>績效損益走勢 <button id="chart-fit" type="button" data-tip="回到全部歷史（在圖上雙擊也可以）">全覽</button></span><span id="chart-note"></span></h3>
-    <div id="chart" class="pane-body"></div>
-  </section>
-  <section class="pane pane-map">
-    <h3><span>持倉熱圖</span><span><span id="map-note"></span><button type="button" id="map-info-button" class="info-button" aria-label="熱圖顏色說明" aria-expanded="false" aria-controls="map-info">i</button></span></h3>
-    <div id="map" class="pane-body"></div>
-    <div id="map-info" class="map-info" hidden></div>
+
+  <section id="heatmap" class="page" hidden>
+    <div class="page-head"><h1>持倉熱圖</h1><span class="info-button" tabindex="0" role="note" aria-label="說明" data-tip="方塊面積是現值，顏色在面板右上切換今日漲跌或持有報酬率。&#10;點方塊，右邊會列出該資產的明細。">i</span></div>
+    <div class="grid-side">
+      <article class="panel map-panel">
+        <div class="panel-head"><div class="panel-title"><svg class="ico"><use href="#i-grid"/></svg><h2>持倉分布</h2></div><span class="tools"><span id="map-mode" class="seg"></span><button type="button" id="map-info-button" class="info-button" aria-label="熱圖顏色說明" aria-expanded="false" aria-controls="map-info">i</button></span></div>
+        <div id="map-info" class="map-info" hidden></div>
+        <div id="map" class="map"></div>
+      </article>
+      <article id="asset-detail" class="panel"></article>
+    </div>
   </section>
 </main>
 <script src="lightweight-charts.js"></script>
