@@ -42,8 +42,9 @@ try { document.documentElement.dataset.theme = localStorage.getItem("theme") || 
     <div id="chart" class="pane-body"></div>
   </section>
   <section class="pane pane-map">
-    <h3><span>持倉熱圖</span><span id="map-note"></span></h3>
+    <h3><span>持倉熱圖</span><span><span id="map-note"></span><button type="button" id="map-info-button" class="info-button" aria-label="熱圖顏色說明" aria-expanded="false" aria-controls="map-info">i</button></span></h3>
     <div id="map" class="pane-body"></div>
+    <div id="map-info" class="map-info" hidden></div>
   </section>
 </main>
 <script src="lightweight-charts.js"></script>

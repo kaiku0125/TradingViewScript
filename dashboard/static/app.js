@@ -176,17 +176,26 @@ function openSettings(open) {
   $("settings-button").setAttribute("aria-expanded", String(open));
 }
 
+function openMapInfo(open) {
+  $("map-info").hidden = !open;
+  $("map-info-button").setAttribute("aria-expanded", String(open));
+}
+
 renderSettings();
 $("settings-button").onclick = () => openSettings($("settings").hidden);
+$("map-info-button").onclick = () => openMapInfo($("map-info").hidden);
 $("settings").onclick = (event) => {
   const button = event.target.closest("button[data-key]");
   if (button) applySetting(button.dataset.key, button.dataset.value);
 };
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#settings, #settings-button")) openSettings(false);
+  if (!event.target.closest("#map-info, #map-info-button")) openMapInfo(false);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") openSettings(false);
+  if (event.key !== "Escape") return;
+  openSettings(false);
+  openMapInfo(false);
 });
 
 // The side column's figures, worded once for both layouts of the summary (settings.summary).
@@ -446,13 +455,18 @@ function tileColor(ratio, [mid, deep]) {
   return `var(--tile-${ratio > 0 ? "gain" : "loss"}-${size >= deep ? 3 : size >= mid ? 2 : 1})`;
 }
 
-function mapLegend([mid, deep]) {
-  const n = (v) => +(v * 100).toFixed(1);
-  const chips = [
-    ["loss-3", `≤−${n(deep)}%`], ["loss-2", `−${n(mid)}~−${n(deep)}`], ["loss-1", `0~−${n(mid)}`],
-    ["gain-1", `0~${n(mid)}`], ["gain-2", `${n(mid)}~${n(deep)}`], ["gain-3", `≥${n(deep)}%`],
+// What the colours mean, behind the map header's i button rather than on the panel.
+function mapInfo([mid, deep], byDay) {
+  const n = (v) => `${+(v * 100).toFixed(1)}%`;
+  const rows = [
+    ["gain-3", `≥ +${n(deep)}`], ["gain-2", `+${n(mid)} ~ +${n(deep)}`], ["gain-1", `0 ~ +${n(mid)}`],
+    ["loss-1", `0 ~ −${n(mid)}`], ["loss-2", `−${n(mid)} ~ −${n(deep)}`], ["loss-3", `≤ −${n(deep)}`],
+    ["flat", byDay ? "沒動或沒抓到比較基準" : "沒有報酬率（現金）"],
   ];
-  return `<div class="map-legend">${chips.map(([shade, label]) => `<i style="background:var(--tile-${shade})">${label}</i>`).join("")}</div>`;
+  const basis = byDay
+    ? `今日漲跌：${TODAY_BASIS}。門檻參考加密貨幣熱圖的 24 小時色階（Coin360 在 5% 轉為強烈，cryptoheatmap.app 在 10% 最深），股票也套用同一組。`
+    : "持有報酬率：現值比持有成本。";
+  return `<h4>熱圖顏色</h4>${rows.map(([shade, label]) => `<div class="row"><i style="background:var(--tile-${shade})"></i>${label}</div>`).join("")}<div class="note">${basis}</div>`;
 }
 
 function renderMap(snap) {
@@ -468,6 +482,7 @@ function renderMap(snap) {
   });
   const items = [cash].concat(assets).filter((item) => item.size > 0).sort((a, b) => b.size - a.size);
   $("map-note").textContent = byDay ? "面積 = 現值 · 顏色 = 今日漲跌" : "面積 = 現值 · 顏色 = 持有報酬率";
+  $("map-info").innerHTML = mapInfo(TILE_STEPS[settings.heatmap], byDay);
   if (!items.length) {
     $("map").innerHTML = `<div class="empty muted">沒有持倉</div>`;
     return;
@@ -476,7 +491,7 @@ function renderMap(snap) {
     const lines = [pct(t.weight)].concat(t.ratio === null ? [] : [spct(t.ratio, byDay ? 2 : 1)]).join("<br>");
     return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio, TILE_STEPS[settings.heatmap])}"><b>${t.label}</b>${lines}</div>`;
   });
-  $("map").innerHTML = `<div class="map">${tiles.join("")}</div>${mapLegend(TILE_STEPS[settings.heatmap])}`;
+  $("map").innerHTML = `<div class="map">${tiles.join("")}</div>`;
 }
 
 // The chart library takes colours as values, so read the page's palette (six-digit hex) once.
