@@ -16,10 +16,12 @@
   --on-accent: #181A20;
   --tile-text: #fff;
   --tile-flat: #2B3139;
-  --tile-gain-0: #17302A;
-  --tile-gain-1: #0B9E66;
-  --tile-loss-0: #3A1E26;
-  --tile-loss-1: #C7364A;
+  --tile-gain-1: #35764E;
+  --tile-gain-2: #2F9E4F;
+  --tile-gain-3: #30CC5A;
+  --tile-loss-1: #8B444E;
+  --tile-loss-2: #BF4045;
+  --tile-loss-3: #F63538;
   --radius: 4px;
   --font: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
@@ -41,10 +43,12 @@
   --band: #303036;
   --on-accent: #1B1408;
   --tile-flat: #26262A;
-  --tile-gain-0: #1B2620;
-  --tile-gain-1: #3E8F63;
-  --tile-loss-0: #2B1D1F;
-  --tile-loss-1: #A8474F;
+  --tile-gain-1: #2E4A3A;
+  --tile-gain-2: #3E7656;
+  --tile-gain-3: #52A374;
+  --tile-loss-1: #5A3437;
+  --tile-loss-2: #8A4247;
+  --tile-loss-3: #B8545B;
   --radius: 8px;
 }
 
@@ -134,7 +138,9 @@ body {
 .chip.watch { background: color-mix(in srgb, var(--panel) 78%, var(--amber)); color: var(--amber); }
 .chip.ok { background: color-mix(in srgb, var(--panel) 80%, var(--green)); color: var(--green); }
 
-.map { position: absolute; inset: 6px; }
+.map { position: absolute; inset: 6px 6px 26px; }
+.map-legend { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 16px; display: flex; gap: 2px; }
+.map-legend i { flex: 1; border-radius: 2px; color: var(--tile-text); font-size: 10px; font-style: normal; line-height: 16px; text-align: center; white-space: nowrap; overflow: hidden; }
 #chart > .tv-lightweight-charts { position: absolute; inset: 0; }
 .pulse { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; pointer-events: none; z-index: 3; }
 .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: pulse 2s ease-out infinite; }

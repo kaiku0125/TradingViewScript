@@ -434,14 +434,25 @@ function treemap(items, x, y, w, h, out) {
   return out;
 }
 
-// The moves at which a tile's colour is fullest: [gain, loss].
-const TILE_FULL = { today: [0.05, 0.05], pnl: [0.3, 0.5] };
+// Tiles step through three shades a side: below the first move is the faintest,
+// at or past the second is the deepest. Today's bands follow the crypto heatmaps'
+// 24-hour scales (Coin360 turns strong at 5%, cryptoheatmap.app is fullest at 10%),
+// since a 2-5% day is ordinary for a coin.
+const TILE_STEPS = { today: [0.05, 0.1], pnl: [0.1, 0.3] };
 
-function tileColor(ratio, [gain, loss]) {
-  if (ratio === null || ratio === undefined) return "var(--tile-flat)";
-  return ratio >= 0
-    ? mix("var(--tile-gain-0)", "var(--tile-gain-1)", Math.min(ratio / gain, 1))
-    : mix("var(--tile-loss-0)", "var(--tile-loss-1)", Math.min(-ratio / loss, 1));
+function tileColor(ratio, [mid, deep]) {
+  if (ratio === null || ratio === undefined || ratio === 0) return "var(--tile-flat)";
+  const size = Math.abs(ratio);
+  return `var(--tile-${ratio > 0 ? "gain" : "loss"}-${size >= deep ? 3 : size >= mid ? 2 : 1})`;
+}
+
+function mapLegend([mid, deep]) {
+  const n = (v) => +(v * 100).toFixed(1);
+  const chips = [
+    ["loss-3", `≤−${n(deep)}%`], ["loss-2", `−${n(mid)}~−${n(deep)}`], ["loss-1", `0~−${n(mid)}`],
+    ["gain-1", `0~${n(mid)}`], ["gain-2", `${n(mid)}~${n(deep)}`], ["gain-3", `≥${n(deep)}%`],
+  ];
+  return `<div class="map-legend">${chips.map(([shade, label]) => `<i style="background:var(--tile-${shade})">${label}</i>`).join("")}</div>`;
 }
 
 function renderMap(snap) {
@@ -463,9 +474,9 @@ function renderMap(snap) {
   }
   const tiles = treemap(items, 0, 0, 100, 100, []).map((t) => {
     const lines = [pct(t.weight)].concat(t.ratio === null ? [] : [spct(t.ratio, byDay ? 2 : 1)]).join("<br>");
-    return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio, TILE_FULL[settings.heatmap])}"><b>${t.label}</b>${lines}</div>`;
+    return `<div class="tile"${tip(`現值 ${money(t.size)}`, t.note)} style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%;background:${tileColor(t.ratio, TILE_STEPS[settings.heatmap])}"><b>${t.label}</b>${lines}</div>`;
   });
-  $("map").innerHTML = `<div class="map">${tiles.join("")}</div>`;
+  $("map").innerHTML = `<div class="map">${tiles.join("")}</div>${mapLegend(TILE_STEPS[settings.heatmap])}`;
 }
 
 // The chart library takes colours as values, so read the page's palette (six-digit hex) once.
